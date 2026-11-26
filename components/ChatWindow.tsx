@@ -1132,6 +1132,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
         </div>
       )}
 
+      <ExtensionStatusBar
+        statuses={extensionStatuses}
+        widgets={extensionWidgets}
+        footer={extensionFooter}
+        onCommand={handleSend}
+        commandsDisabled={sessionBusy}
+      />
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {/* Inside the transcript's box, not the whole column: the shelf ends
             above the composer and scrolls there instead of covering it (#1780). */}
@@ -1561,13 +1568,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           </div>
         )}
         {chatInputElement}
-        <ExtensionStatusBar
-          statuses={extensionStatuses}
-          widgets={extensionWidgets}
-          footer={extensionFooter}
-          onCommand={handleSend}
-          commandsDisabled={sessionBusy}
-        />
       </div>
       {isEmptyNew && <div className="min-h-0 flex-1" />}
       {forkPickerOpen && (
