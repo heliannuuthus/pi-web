@@ -227,3 +227,10 @@ test("a link's chunks stop loading by themselves once one fails", () => {
   assert.match(effect, /if \([^)]*\berror\b[^)]*\) return;/);
   assert.match(effect, /\}, \[[^\]]*\berror\b[^\]]*\]\);$/);
 });
+
+test("plugin document previews never pair allow-scripts with allow-same-origin", () => {
+  const docViewer = source.slice(source.indexOf("function DocumentViewer"), source.indexOf("export function FileViewer"));
+  assert.notEqual(source.indexOf("function DocumentViewer"), -1);
+  assert.match(docViewer, /activePlugin\.allowScripts \? "allow-scripts" : ""/);
+  assert.doesNotMatch(docViewer, /allow-scripts[^"\n]*allow-same-origin|allow-same-origin[^"\n]*allow-scripts/);
+});

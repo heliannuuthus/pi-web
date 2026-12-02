@@ -44,6 +44,11 @@ import { createDirectory, deleteEntry, FileManageError, moveEntry, resolveManage
 import { MAX_TEXT_EDIT_REQUEST_BYTES, TextEditError } from "@/lib/text-edit";
 import { resolveEditableFile, writeEditedTextFile } from "@/lib/text-edit-write";
 
+import {
+  buildPreviewerHeaders,
+  findFilePreviewer,
+  toPublicPreviewerMeta,
+} from "@/lib/file-previewers";
 const FILE_REQUEST_TYPES = ["list", "read", "download", "meta", "preview", "watch"] as const;
 type FileRequestType = typeof FILE_REQUEST_TYPES[number];
 const FILE_REQUEST_TYPE_SET = new Set<string>(FILE_REQUEST_TYPES);
@@ -589,6 +594,21 @@ export async function GET(
       if (!Number.isSafeInteger(offset) || offset > stat.size) {
         return NextResponse.json({ error: "Invalid text preview offset" }, { status: 400 });
       }
+      if (offset === 0) {
+        const previewer = await findFilePreviewer(filePath);
+        if (previewer) {
+          return NextResponse.json({
+            content: "",
+            language: getLanguage(filePath),
+            size: stat.size,
+            mtime: stat.mtime.toISOString(),
+            nextOffset: 0,
+            truncated: false,
+            binary: true,
+            previewPlugin: toPublicPreviewerMeta(previewer),
+          });
+        }
+      }
       const chunk = readTextPreviewChunk(filePath, stat.size, offset);
       const language = getLanguage(filePath);
       // Editing goes through the explorer's write checks: a file only a
@@ -615,13 +635,16 @@ export async function GET(
       const audioMime = getAudioMime(filePath);
       const videoMime = getVideoMime(filePath);
       const documentMime = getDocumentMime(filePath);
+      const docKind = documentPreviewKind(filePath);
+      const previewer = docKind === "pdf" ? null : await findFilePreviewer(filePath);
       return NextResponse.json({
         size: stat.size,
         // The watch's `change` events carry the same pair (lib/file-version.ts).
         mtime: stat.mtime.toISOString(),
         language: getLanguage(filePath),
         mime: imageMime || audioMime || videoMime || documentMime || "text/plain",
-        previewKind: documentPreviewKind(filePath),
+        previewKind: docKind ?? (previewer ? "plugin" : null),
+        previewPlugin: previewer ? toPublicPreviewerMeta(previewer) : null,
       });
     }
 
@@ -629,7 +652,42 @@ export async function GET(
       if (!stat?.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
-      if (getFileExt(filePath) !== "docx") {
+      const ext = getFileExt(filePath);
+      const previewer = ext === "pdf" ? null : await findFilePreviewer(filePath);
+      if (previewer) {
+        if (stat.size > previewer.maxBytes) {
+          const maxMb = Math.max(1, Math.round(previewer.maxBytes / (1024 * 1024)));
+          return NextResponse.json(
+            { error: `${previewer.label} too large for preview (>${maxMb}MB)` },
+            { status: 413 },
+          );
+        }
+        try {
+          const rendered = await previewer.render({
+            filePath,
+            fileName: path.basename(filePath),
+            ext,
+            size: stat.size,
+          });
+          const html = typeof rendered === "string" ? rendered : rendered?.html;
+          if (typeof html !== "string") {
+            return NextResponse.json(
+              { error: `Previewer "${previewer.name}" returned invalid HTML` },
+              { status: 500 },
+            );
+          }
+          return new Response(html, {
+            headers: buildPreviewerHeaders(previewer.allowScripts),
+          });
+        } catch (renderError) {
+          const message = renderError instanceof Error ? renderError.message : String(renderError);
+          return NextResponse.json(
+            { error: `Previewer "${previewer.name}" failed: ${message}` },
+            { status: 500 },
+          );
+        }
+      }
+      if (ext !== "docx") {
         return NextResponse.json({ error: "Preview not available for this file type" }, { status: 400 });
       }
       if (stat.size > DOCX_PREVIEW_MAX_BYTES) {
@@ -646,13 +704,7 @@ export async function GET(
       );
       const html = wrapDocxPreviewHtml(result.value, path.basename(filePath));
       return new Response(html, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-cache",
-          "Content-Security-Policy": `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; ${frameAncestorsDirective()}`,
-          "Referrer-Policy": "no-referrer",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: buildPreviewerHeaders(false),
       });
     }
 
