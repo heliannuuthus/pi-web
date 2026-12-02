@@ -38,7 +38,7 @@ test("keeps the floating notices above the composer, scrolling when they do not 
   const composer = source.indexOf("{chatInputElement}");
   assert.ok(transcriptBox !== -1 && shelf > transcriptBox && shelf < composer);
   const wrapper = source.slice(source.lastIndexOf("<div", shelf), shelf);
-  assert.match(wrapper, /position: "absolute",\s*top: 12,\s*bottom: 12,/);
+  assert.match(wrapper, /position: "absolute",\s*top: "calc\(var\(--chat-top-inset, 0px\) \+ 12px\)",\s*bottom: 12,/);
 
   // The floating shelf is capped to that box and scrolls; its cards keep their
   // own height instead of being squeezed to the minimum.
