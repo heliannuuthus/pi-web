@@ -1,12 +1,14 @@
-# Pi Web
+# Pi Web（`@heliannuuthus/pi-web`）
 
 [English](../README.md) | [日本語](./README.ja.md) | [Русский](./README.ru.md)
 
+> **来源声明**：本仓库是基于开源项目 [**agegr/pi-web**](https://github.com/agegr/pi-web)（`@agegr/pi-web`，[MIT 协议](../LICENSE)）维护的个人分支，原项目为 [pi 编程智能体](https://github.com/earendil-works/pi) 的本地浏览器界面。核心架构、会话工作区与绝大部分能力均归功于 `agegr/pi-web` 原作者及上游社区贡献者。
+
 [pi 编程智能体](https://github.com/earendil-works/pi)的本地浏览器界面。Pi Web 与 pi 共用本机配置和会话文件，可在浏览器中查找和继续对话、运行智能体、配置模型与资源，并查看项目文件。
 
-**[在线体验演示 →](https://agegr.github.io/pi-web/)**：真实的 Pi Web 界面直接在浏览器里运行，带有示例会话、文件和模型。无需安装；回复都是预设内容，不会调用任何模型。
+**[在线体验上游演示 →](https://agegr.github.io/pi-web/)**：上游 Pi Web 界面直接在浏览器里运行，带有示例会话、文件和模型。无需安装；回复都是预设内容，不会调用任何模型。
 
-中文微信群：请查看 [GitHub Discussions 帖子](https://github.com/agegr/pi-web/discussions/271)。
+中文微信群（上游社区）：请查看 [GitHub Discussions 帖子](https://github.com/agegr/pi-web/discussions/271)。
 
 ![Pi Web 展示包含结构化 Markdown、工具调用和项目导航的 pi 会话](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
 
@@ -14,17 +16,19 @@
 
 - **会话工作区**：按项目查找、继续、重命名、导出和删除对话，并查看运行状态、上下文占用、花费和压缩信息。
 - **两种分支方式**：**新会话**会从较早的消息创建独立会话文件；**从此处编辑**会在当前会话内创建分支。
-- **项目文件工具**：浏览和上传文件、查看 Git Diff，并预览源码、Markdown、图片、音频、PDF 和 DOCX；文件变化后会自动刷新。
+- **项目文件工具**：浏览和上传文件、查看 Git Diff，并预览源码、Markdown、图片、音频、PDF、DOCX、Excel 表格（`.xlsx`/`.xlsm`）以及压缩包（`.zip`、`.tar.*`、`.7z`、`.gz`）；文件变化后会自动刷新。
+- **热拔插文件预览器**（本分支新增）：支持从 `~/.pi/agent/web-previewers/` 目录、已安装的 `pi` npm 包（`piWebPreviewer` 字段）以及随包内置的 `previewers/` 动态加载/热更新/热卸载预览器，无需重新编译或重启服务。详见 [Hot-Pluggable File Previewer Plugins](./file-previewers.md)。
+- **界面与主题增强**（本分支新增）：自定义用户主题覆盖（`web-theme.css`）、毛玻璃顶栏、一体化输入框卡片、上下文占用环以及带过渡动效的分组侧栏。
 - **Git worktree**：从侧边栏切换 checkout，同时把同一仓库不同 worktree 的会话归在一起。
 - **网页配置**：无需离开 Pi Web，即可管理 Provider 登录和 API Key、模型、模型测试、插件包及技能。
-- **英文、简体中文和繁体中文界面**：Pi Web 首次打开时跟随浏览器语言，也可在「设置 → 常规 → 语言」中切换语言。
+- **英文、简体中文、繁体中文和韩文界面**：Pi Web 首次打开时跟随浏览器语言，也可在「设置 → 常规 → 语言」中切换语言。
 
 ## 快速开始
 
 Pi Web 要求 Node.js 22.19.0 或更高版本。先用 `node --version` 检查版本，然后运行：
 
 ```bash
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 服务就绪后，命令行会尝试自动打开浏览器。如果没有打开，请访问 [http://127.0.0.1:30141](http://127.0.0.1:30141)。Pi Web 默认仅监听 `127.0.0.1`。
@@ -34,7 +38,7 @@ npx @agegr/pi-web@latest
 如需全局安装 `pi-web` 命令：
 
 ```bash
-npm install -g @agegr/pi-web@latest
+npm install -g @heliannuuthus/pi-web@latest
 pi-web
 ```
 
@@ -48,7 +52,7 @@ pi-web open [--port N]  # 在浏览器中打开正在运行的服务
 pi-web update [--check] # 更新全局 npm 安装
 ```
 
-更新时先运行 `pi-web stop`，再运行 `pi-web update`（也可以再次执行同一条安装命令）。卸载时运行 `npm uninstall -g @agegr/pi-web`。
+更新时先运行 `pi-web stop`，再运行 `pi-web update`（也可以再次执行同一条安装命令）。卸载时运行 `npm uninstall -g @heliannuuthus/pi-web`。
 
 ## 配置
 
@@ -68,6 +72,8 @@ pi-web update [--check] # 更新全局 npm 安装
 | `PI_WEB_IDLE_TIMEOUT_MS` | 会话空闲超时，单位毫秒，最大 `2147483647`；`0` 表示不因空闲关闭会话；无效或超出范围的值使用默认值 | `600000`（10 分钟） |
 | `PI_WEB_SHUTDOWN_DEADLINE_MS` | 关闭会话时留给扩展处理 `session_shutdown` 的时间，到时仍会释放会话；单位毫秒，最大 `2147483647`；`0`、无效或超出范围的值使用默认值 | `5000`（5 秒） |
 | `PI_CODEMODE_MAX_WORKERS` | pi 同时运行 codemode 脚本的上限，由服务器里所有会话和 subagent 共用；pi 自身默认是 `2`，变量未设置或为空时 pi-web 设为 `8`。每个脚本最多可用 256 MB | `8` |
+| `PI_WEB_PREVIEWERS_DIR` | 热拔插文件预览器插件扫描目录 | `~/.pi/agent/web-previewers` |
+| `PI_WEB_DISABLE_BUILTIN_PREVIEWERS=1` | 禁用随包内置在 `previewers/` 下的预览器（`xlsx`、`archive`） | 未设置 |
 
 在启动服务前设置 `PI_WEB_APP_NAME`，例如 `PI_WEB_APP_NAME='工作 Pi' pi-web`。修改后重启服务即可提供新的 manifest，无需重新构建。已安装 PWA 的名称更新由浏览器管理，不保证立即生效；此设置不改变页面标题或图标。
 
@@ -104,7 +110,7 @@ macOS 或 Linux：
 HTTP_PROXY=http://127.0.0.1:7890 \
 HTTPS_PROXY=http://127.0.0.1:7890 \
 NO_PROXY=localhost,127.0.0.1 \
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 Windows PowerShell：
@@ -113,7 +119,7 @@ Windows PowerShell：
 $env:HTTP_PROXY = "http://127.0.0.1:7890"
 $env:HTTPS_PROXY = "http://127.0.0.1:7890"
 $env:NO_PROXY = "localhost,127.0.0.1"
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 ## 注意事项
@@ -154,6 +160,7 @@ components/      React 界面组件
 hooks/           客户端状态和交互 hooks
 lib/             会话、智能体、模型、文件、Git 和安全逻辑
 public/          静态资源和 PWA 文件
+previewers/      随包内置的热拔插文件预览器插件（xlsx、archive）
 bin/             npm CLI 入口及启动参数解析
 docs/            面向用户和贡献者的专题文档
 demo/            发布到 GitHub Pages 的静态演示站（见 demo/README.md）
