@@ -349,7 +349,7 @@ test("a date section's header is the pinned header with its day's label", () => 
     const row = rowMarkup(render({
       rows: [{ kind: "recent-header", key: `recent:${section}`, section, count: 4, collapsed: true, running: 0, awaiting: 1, unread: 0 }],
     }), `recent:${section}`);
-    assert.match(row, new RegExp(`^<div class="session-tree-row session-tree-pinned-header" style="top:0;height:28px" data-row-key="recent:${section}">`));
+    assert.match(row, new RegExp(`^<div class="session-tree-row session-tree-pinned-header" style="top:0;height:36px" data-row-key="recent:${section}">`));
     assert.match(row, new RegExp(`<span class="session-tree-pinned-label">${label}</span><span class="session-tree-pinned-count">· 4</span><span class="session-tree-pinned-dot is-awaiting"`));
     assert.match(row, /aria-expanded="false"/);
   }
@@ -590,7 +590,7 @@ test("two row sizes, each a row height and its button, the same numbers in CSS a
     assert.ok(sizes[layout].regularButton + 4 <= sizes[layout].regular, `${layout} regular`);
     assert.ok(sizes[layout].compactButton + 4 <= sizes[layout].compact, `${layout} compact`);
   }
-  assert.deepEqual(sizes.desktop, { regular: 28, regularButton: 24, compact: 24, compactButton: 20 });
+  assert.deepEqual(sizes.desktop, { regular: 36, regularButton: 24, compact: 32, compactButton: 20 });
   // On touch the buttons are a finger's in either size; only the rows differ.
   assert.deepEqual(sizes.mobile, { regular: 44, regularButton: 32, compact: 36, compactButton: 32 });
   // The JS query is the CSS one.
