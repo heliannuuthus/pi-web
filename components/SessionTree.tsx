@@ -47,7 +47,7 @@ import {
   BranchIcon,
   ChevronIcon,
   FolderIcon,
-  FolderOpenIcon,
+  FolderExpandedIcon,
   FolderPlusIcon,
   MoreIcon,
   PinIcon,
@@ -1263,7 +1263,7 @@ const GroupRowView = memo(function GroupRowView({
             below it do and every header's chevron lines up. */}
         <ChevronIcon size={10} strokeWidth={2.6} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         {expanded ? (
-          <FolderOpenIcon size={14} className="session-tree-group-icon is-open" />
+          <FolderExpandedIcon size={14} className="session-tree-group-icon is-open" />
         ) : (
           <FolderIcon size={14} className="session-tree-group-icon" />
         )}
@@ -1493,7 +1493,7 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
       >
         <ChevronIcon size={10} strokeWidth={2.6} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         {expanded ? (
-          <FolderOpenIcon size={14} className="session-tree-group-icon is-open" />
+          <FolderExpandedIcon size={14} className="session-tree-group-icon is-open" />
         ) : (
           <FolderIcon size={14} className="session-tree-group-icon" />
         )}
