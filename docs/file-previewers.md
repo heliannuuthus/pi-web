@@ -10,7 +10,7 @@ Pi Web scans two global, trusted locations on demand (never untrusted project re
    - Single files: `*.mjs`, `*.js`, `*.cjs`
    - Subdirectories: reads `package.json` (`piWebPreviewer` or `main`), or falls back to `index.mjs` / `index.js` / `index.cjs`
 2. **Installed `pi` npm packages**: `~/.pi/agent/npm/node_modules/<pkg>` (including `@scope/<pkg>`) whose `package.json` declares `"piWebPreviewer": "./dist/index.mjs"` (or `{ "entry": "./dist/index.mjs" }`).
-3. **Bundled built-in previewers** (lowest priority, overridable): `<pi-web>/previewers/` (e.g. `xlsx`). Set `PI_WEB_DISABLE_BUILTIN_PREVIEWERS=1` to disable bundled previewers.
+3. **Bundled built-in previewers** (lowest priority, overridable): `<pi-web>/previewers/` (e.g. `xlsx`, `archive`). Set `PI_WEB_DISABLE_BUILTIN_PREVIEWERS=1` to disable bundled previewers.
 
 Changes (add, edit, remove) take effect on the next file preview request without restarting Pi Web.
 
