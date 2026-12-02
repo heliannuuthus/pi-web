@@ -1292,20 +1292,6 @@ a.session-tree-main:focus {
   top: 34px;
   bottom: 23px;
 }
-.session-tree.is-mobile .session-tree-group-action {
-  width: 32px;
-  height: 32px;
-}
-
-/* Inputs are forced to 16px on phones (globals.css), so the field gets taller. */
-.session-tree.is-mobile .session-tree-rename {
-  height: 32px;
-}
-
-.session-tree.is-mobile .session-tree-confirm-delete,
-.session-tree.is-mobile .session-tree-confirm-cancel {
-  height: 32px;
-}
 /* Touch screens wider than a phone have no hover: keep ⋯ reachable. */
 @media (hover: none) {
   .session-tree-more-action {
