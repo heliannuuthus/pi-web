@@ -64,6 +64,13 @@ interface Props {
   watchEnabled?: boolean;
 }
 
+interface PreviewPluginMeta {
+  name: string;
+  label: string;
+  maxBytes: number;
+  allowScripts: boolean;
+}
+
 interface FileData {
   content: string;
   language: string;
@@ -72,6 +79,7 @@ interface FileData {
   truncated: boolean;
   // A NUL in the first bytes (lib/text-preview.ts): no text view, only the download.
   binary?: boolean;
+  previewPlugin?: PreviewPluginMeta | null;
 }
 
 const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;
@@ -1283,22 +1291,56 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   );
 }
 
-function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnabled = true }: Props) {
+interface DocumentViewerProps extends Props {
+  previewPlugin?: PreviewPluginMeta | null;
+  onPluginRemoved?: () => void;
+}
+
+function formatPreviewTooLarge(plugin: PreviewPluginMeta | null): string {
+  if (!plugin) return "DOCX too large for preview (>10MB)";
+  const maxMb = Math.max(1, Math.round(plugin.maxBytes / (1024 * 1024)));
+  return `${plugin.label} too large for preview (>${maxMb}MB)`;
+}
+
+function DocumentViewer({
+  filePath,
+  cwd,
+  sourceSessionId,
+  initialPage,
+  watchEnabled = true,
+  previewPlugin = null,
+  onPluginRemoved,
+}: DocumentViewerProps) {
   const { t } = useI18n();
   const [watching, setWatching] = useState(false);
   const [watchAttempt, superviseWatch] = useWatchRecovery();
   const [bust, setBust] = useState(0);
   const [size, setSize] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activePlugin, setActivePlugin] = useState<PreviewPluginMeta | null>(previewPlugin);
   const esRef = useRef<EventSource | null>(null);
   const syncRequestRef = useRef(0);
   // The version on screen; a reconnect that finds it unchanged loads nothing.
   const shownVersionRef = useRef<string | null>(null);
+  const onPluginRemovedRef = useRef(onPluginRemoved);
+  onPluginRemovedRef.current = onPluginRemoved;
+  const activePluginRef = useRef(activePlugin);
+  activePluginRef.current = activePlugin;
 
   const ext = getFileExt(filePath);
   const isPdf = ext === "pdf";
+  const isBuiltinDoc = isDocumentPreviewPath(filePath);
   const pageFragment = isPdf && initialPage && initialPage > 0 ? `#page=${initialPage}` : "";
   const previewUrl = `${usePreviewUrl(filePath, isPdf ? "read" : "preview", sourceSessionId, bust)}${pageFragment}`;
+  const iframeSandbox = isPdf
+    ? undefined
+    : activePlugin
+      ? (activePlugin.allowScripts ? "allow-scripts" : "")
+      : "allow-same-origin";
+
+  useEffect(() => {
+    setActivePlugin(previewPlugin);
+  }, [filePath, previewPlugin]);
 
   useEffect(() => {
     setBust(0);
@@ -1311,13 +1353,20 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
     const requestId = ++syncRequestRef.current;
     fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
       .then((r) => r.json())
-      .then((d: { size?: number; error?: string }) => {
+      .then((d: { size?: number; error?: string; previewPlugin?: PreviewPluginMeta | null }) => {
         if (!active || requestId !== syncRequestRef.current) return;
         if (d.error) setError(d.error);
+        const resolvedPlugin = d.previewPlugin ?? null;
+        if (!isBuiltinDoc && !resolvedPlugin) {
+          onPluginRemovedRef.current?.();
+          return;
+        }
+        setActivePlugin(resolvedPlugin);
         if (typeof d.size === "number") {
           setSize(d.size);
-          if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
-            setError("DOCX too large for preview (>10MB)");
+          const limit = resolvedPlugin ? resolvedPlugin.maxBytes : DOCX_PREVIEW_MAX_BYTES;
+          if (!isPdf && d.size > limit) {
+            setError(formatPreviewTooLarge(resolvedPlugin));
           }
         }
       })
@@ -1328,7 +1377,7 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
     return () => {
       active = false;
     };
-  }, [filePath, isPdf, sourceSessionId]);
+  }, [filePath, isBuiltinDoc, isPdf, sourceSessionId]);
 
   useEffect(() => {
     setWatching(false);
@@ -1345,16 +1394,23 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
       const requestId = ++syncRequestRef.current;
       fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
         .then((r) => r.json())
-        .then((d: { size?: number; mtime?: string; error?: string }) => {
+        .then((d: { size?: number; mtime?: string; error?: string; previewPlugin?: PreviewPluginMeta | null }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (d.error) {
             setError(d.error);
             return;
           }
+          const resolvedPlugin = d.previewPlugin ?? null;
+          if (!isBuiltinDoc && !resolvedPlugin) {
+            onPluginRemovedRef.current?.();
+            return;
+          }
+          setActivePlugin(resolvedPlugin);
           if (typeof d.size === "number") {
             setSize(d.size);
-            if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
-              setError("DOCX too large for preview (>10MB)");
+            const limit = resolvedPlugin ? resolvedPlugin.maxBytes : DOCX_PREVIEW_MAX_BYTES;
+            if (!isPdf && d.size > limit) {
+              setError(formatPreviewTooLarge(resolvedPlugin));
               return;
             }
           }
@@ -1385,8 +1441,10 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
         shownVersionRef.current = fileVersion(d);
         if (typeof d.size === "number") {
           setSize(d.size);
-          if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
-            setError("DOCX too large for preview (>10MB)");
+          const currentPlugin = activePluginRef.current;
+          const limit = currentPlugin ? currentPlugin.maxBytes : DOCX_PREVIEW_MAX_BYTES;
+          if (!isPdf && d.size > limit) {
+            setError(formatPreviewTooLarge(currentPlugin));
             return;
           }
         }
@@ -1406,7 +1464,7 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
       stopSupervising();
       if (esRef.current === es) esRef.current = null;
     };
-  }, [filePath, isPdf, sourceSessionId, watchEnabled, watchAttempt, superviseWatch]);
+  }, [filePath, isBuiltinDoc, isPdf, sourceSessionId, watchEnabled, watchAttempt, superviseWatch]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
@@ -1426,7 +1484,7 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
         <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={filePath}>
           {getRelativeFilePath(filePath, cwd)}
         </span>
-        <span style={{ marginLeft: "auto" }}>{ext === "docx" ? "docx preview" : "pdf"}</span>
+        <span style={{ marginLeft: "auto" }}>{activePlugin ? activePlugin.label : (ext === "docx" ? "docx preview" : "pdf")}</span>
         {size != null && <span>{formatSize(size)}</span>}
         <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
         <span
@@ -1455,9 +1513,9 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
           <iframe
             key={previewUrl}
             src={previewUrl}
-            sandbox={isPdf ? undefined : "allow-same-origin"}
+            sandbox={iframeSandbox}
             title={t("i18n.previewFile", { file: getFileName(filePath) })}
-            style={{ width: "100%", height: "100%", border: "none", background: isPdf ? "var(--bg)" : "#eef1f5" }}
+            style={{ width: "100%", height: "100%", border: "none", background: isPdf || activePlugin ? "var(--bg)" : "#eef1f5" }}
           />
         )}
       </div>
@@ -1485,6 +1543,14 @@ export function FileViewer({
   // changed meanwhile.
   const pageHidden = usePageHiddenFor(HIDDEN_PAGE_GRACE_MS);
   const watchEnabled = watchRequested && !pageHidden;
+  const [pluginPreview, setPluginPreview] = useState<{ filePath: string; plugin: PreviewPluginMeta } | null>(null);
+  const activePlugin = pluginPreview?.filePath === filePath ? pluginPreview.plugin : null;
+  const handlePreviewPlugin = useCallback(
+    (plugin: PreviewPluginMeta) => setPluginPreview({ filePath, plugin }),
+    [filePath],
+  );
+  const handlePluginRemoved = useCallback(() => setPluginPreview(null), []);
+
   if (isImagePath(filePath)) {
     return <ImageViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watchEnabled={watchEnabled} />;
   }
@@ -1496,6 +1562,18 @@ export function FileViewer({
   }
   if (isDocumentPreviewPath(filePath)) {
     return <DocumentViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} initialPage={initialPage} watchEnabled={watchEnabled} />;
+  }
+  if (activePlugin) {
+    return (
+      <DocumentViewer
+        filePath={filePath}
+        cwd={cwd}
+        sourceSessionId={sourceSessionId}
+        watchEnabled={watchEnabled}
+        previewPlugin={activePlugin}
+        onPluginRemoved={handlePluginRemoved}
+      />
+    );
   }
   return (
     <TextFileViewer
@@ -1511,8 +1589,13 @@ export function FileViewer({
       initialLines={initialLines}
       onStateChange={onStateChange}
       watchEnabled={watchEnabled}
+      onPreviewPlugin={handlePreviewPlugin}
     />
   );
+}
+
+interface TextFileViewerProps extends Props {
+  onPreviewPlugin?: (plugin: PreviewPluginMeta) => void;
 }
 
 function TextFileViewer({
@@ -1528,7 +1611,8 @@ function TextFileViewer({
   initialLines,
   onStateChange,
   watchEnabled = true,
-}: Props) {
+  onPreviewPlugin,
+}: TextFileViewerProps) {
   const { isDark } = useTheme();
   const { t } = useI18n();
   const [data, setData] = useState<FileData | null>(null);
@@ -1583,7 +1667,8 @@ function TextFileViewer({
   onStateChangeRef.current = onStateChange;
   const onOpenFileRef = useRef(onOpenFile);
   onOpenFileRef.current = onOpenFile;
-
+  const onPreviewPluginRef = useRef(onPreviewPlugin);
+  onPreviewPluginRef.current = onPreviewPlugin;
   const updateDisplayMode = useCallback((nextDisplayMode: DisplayMode) => {
     viewerStateRef.current.displayMode = nextDisplayMode;
     setDisplayMode(nextDisplayMode);
@@ -1631,6 +1716,10 @@ function TextFileViewer({
         if (requestId !== contentRequestRef.current) return null;
         if (d.error) {
           setError(d.error);
+          return null;
+        }
+        if (offset === 0 && d.previewPlugin) {
+          onPreviewPluginRef.current?.(d.previewPlugin);
           return null;
         }
         shownVersionRef.current = fileVersion(d);
