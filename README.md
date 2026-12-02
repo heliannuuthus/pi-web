@@ -1,10 +1,12 @@
-# Pi Web
+# Pi Web (`@heliannuuthus/pi-web`)
 
 [中文文档](./docs/README.zh-CN.md) | [日本語](./docs/README.ja.md) | [Русский](./docs/README.ru.md)
 
+> **Upstream Attribution**: This repository is a personal fork of [**agegr/pi-web**](https://github.com/agegr/pi-web) (`@agegr/pi-web`, licensed under [MIT](./LICENSE)), the local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). All credit for the core Pi Web architecture, session workspace, and upstream features belongs to the original authors and contributors of `agegr/pi-web`.
+
 Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). Pi Web uses the same local configuration and session files as pi, so you can browse and resume conversations, run agent turns, configure models and resources, and inspect project files from a browser.
 
-**[Try the interactive demo →](https://agegr.github.io/pi-web/)** The real Pi Web UI runs entirely in your browser, with sample sessions, files and models. There is nothing to install; replies are pre-written and no model is called.
+**[Try the upstream interactive demo →](https://agegr.github.io/pi-web/)** The upstream Pi Web UI runs entirely in your browser, with sample sessions, files and models. There is nothing to install; replies are pre-written and no model is called.
 
 ![Pi Web displaying a pi session with structured Markdown, tool calls, and project navigation](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
 
@@ -13,7 +15,9 @@ Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi)
 - **Session workspace**: browse, resume, rename, export, and delete conversations grouped by project, with running state, context usage, cost, and compaction details.
 - **Two ways to branch**: **New session** creates an independent session file from an earlier message; **Edit from here** creates a branch inside the current session.
 - **Reference another session**: type `#` in the composer, choose a conversation, and include its bounded transcript as historical context in your message.
-- **Project file tools**: browse and upload files, inspect Git diffs, and preview source, Markdown, images, audio, PDFs, and DOCX files with automatic refresh.
+- **Project file tools**: browse and upload files, inspect Git diffs, and preview source, Markdown, images, audio, PDFs, DOCX, Excel spreadsheets (`.xlsx`/`.xlsm`), and archives (`.zip`, `.tar.*`, `.7z`, `.gz`) with automatic refresh.
+- **Hot-pluggable file previewers** (fork addition): drop custom previewer plugins into `~/.pi/agent/web-previewers/` or install npm packages declaring `piWebPreviewer` to add or override file preview formats at runtime without rebuilding or restarting Pi Web. See [Hot-Pluggable File Previewer Plugins](./docs/file-previewers.md).
+- **UI & theme polish** (fork addition): custom user theme overrides (`web-theme.css`), glass toolbar, unified composer card, context usage ring, and animated grouped sidebar.
 - **Git worktrees**: switch checkouts from the sidebar while keeping sessions from the same repository grouped together.
 - **Web-based configuration**: manage provider login and API keys, models, model tests, plugin packages, and skills without leaving Pi Web.
 - **English, Simplified Chinese, Traditional Chinese, and Korean UI**: Pi Web follows the browser language initially. Change it under Settings → General → Language.
@@ -23,7 +27,7 @@ Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi)
 Pi Web requires Node.js 22.19.0 or newer. Check your version with `node --version`, then run:
 
 ```bash
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 The CLI opens a browser after the server is ready. If it does not, open [http://127.0.0.1:30141](http://127.0.0.1:30141). Pi Web listens only on `127.0.0.1` by default.
@@ -33,7 +37,7 @@ If no model provider is configured yet, open the **Models** panel to sign in or 
 To install the `pi-web` command globally:
 
 ```bash
-npm install -g @agegr/pi-web@latest
+npm install -g @heliannuuthus/pi-web@latest
 pi-web
 ```
 
@@ -47,7 +51,7 @@ pi-web open [--port N]  # open a running server in the browser
 pi-web update [--check] # update a global npm install
 ```
 
-To update, run `pi-web stop`, then `pi-web update` (or run the same install command again). To uninstall, run `npm uninstall -g @agegr/pi-web`.
+To update, run `pi-web stop`, then `pi-web update` (or run the same install command again). To uninstall, run `npm uninstall -g @heliannuuthus/pi-web`.
 
 ## Configuration
 
@@ -67,6 +71,8 @@ For port and hostname, command-line options override the corresponding environme
 | `PI_WEB_IDLE_TIMEOUT_MS` | Session idle timeout in milliseconds, up to `2147483647`; `0` disables idle shutdown; invalid or out-of-range values use the default | `600000` (10 min) |
 | `PI_WEB_SHUTDOWN_DEADLINE_MS` | How long extensions get to handle `session_shutdown` before a closing session is disposed anyway, in milliseconds up to `2147483647`; `0`, invalid or out-of-range values use the default | `5000` (5 s) |
 | `PI_CODEMODE_MAX_WORKERS` | pi's limit on codemode scripts running at once, shared by every session and subagent in the server; pi's own default is `2`, and pi-web sets `8` when the variable is unset or empty. Each script may use up to 256 MB | `8` |
+| `PI_WEB_PREVIEWERS_DIR` | Directory scanned for hot-pluggable file previewer plugins | `~/.pi/agent/web-previewers` |
+| `PI_WEB_DISABLE_BUILTIN_PREVIEWERS=1` | Disable bundled previewers (`xlsx`, `archive`) shipped under `previewers/` | Unset |
 
 Set `PI_WEB_APP_NAME` before starting the server (for example, `PI_WEB_APP_NAME='Work Pi' pi-web`). After changing it, restart the server to serve the new manifest; no rebuild is required. Updates to the name of an already installed PWA are managed by the browser and are not guaranteed to appear immediately. This does not change the page title or icons.
 
@@ -103,7 +109,7 @@ On macOS or Linux:
 HTTP_PROXY=http://127.0.0.1:7890 \
 HTTPS_PROXY=http://127.0.0.1:7890 \
 NO_PROXY=localhost,127.0.0.1 \
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 On Windows PowerShell:
@@ -112,7 +118,7 @@ On Windows PowerShell:
 $env:HTTP_PROXY = "http://127.0.0.1:7890"
 $env:HTTPS_PROXY = "http://127.0.0.1:7890"
 $env:NO_PROXY = "localhost,127.0.0.1"
-npx @agegr/pi-web@latest
+npx @heliannuuthus/pi-web@latest
 ```
 
 ## Notes
@@ -153,6 +159,7 @@ components/      React UI components
 hooks/           Client state and interaction hooks
 lib/             Session, agent, model, file, Git, and security logic
 public/          Static assets and PWA files
+previewers/      Bundled hot-pluggable file previewer plugins (xlsx, archive)
 bin/             npm CLI entrypoint and launch option parsing
 docs/            Focused user and contributor guides
 demo/            Static browser demo published to GitHub Pages (see demo/README.md)
