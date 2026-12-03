@@ -32,7 +32,10 @@ worktree 切换器决定 Pi Web 接下来使用哪个 checkout。
 
 ## 新建 Worktree
 
-在 worktree 菜单里选择 `New worktree...`，输入 branch name。如果是在新会话输入框上方的小栏里创建的，新会话会直接移到新的 worktree 里。
+支持两种创建方式：
+
+1. **新会话「自动新建 worktree」开关**：在新会话输入框上方的 worktree 菜单顶部打开 `自动新建 worktree` 开关（也可在 **设置 → 常规 → 对话 → 新会话 worktree** 切换）。开启后下方的手动分支选择与手动创建会自动关闭；会话尚未发消息时不会在磁盘创建空目录，发送第一条消息时自动创建 `<repo>-worktrees/<YYYYMMDD-HHmmss-xxxx>` 并在其中启动会话。关闭开关即可恢复手动选分支或手动创建。
+2. **新建 worktree…**：在 worktree 菜单中选择 `新建 worktree…`，可输入自定义分支名；也可直接打开顶部的 `自动生成分支名` 开关隐藏输入框，一键创建 `<YYYYMMDD-HHmmss-xxxx>`。如果是在新会话输入框上方的小栏里创建的，新会话会直接移到新的 worktree 里。
 
 Pi Web 会把 checkout 放在：
 

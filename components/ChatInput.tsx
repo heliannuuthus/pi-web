@@ -674,34 +674,25 @@ function revokeImagePreview(image: AttachedImage): void {
   }
 }
 
-function QueuedMessageRow({ kind, text }: { kind: "steer" | "follow-up"; text: string }) {
+function QueuedMessageRow({ kind, label, text }: { kind: "steer" | "follow-up"; label: string; text: string }) {
   return (
-    <div
-      title={text}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "3px 10px",
-        fontSize: 12,
-        color: "var(--text-muted)",
-        minWidth: 0,
-      }}
-    >
-      <span
-        style={{
-          flexShrink: 0,
-          fontSize: 10,
-          fontFamily: "var(--font-mono)",
-          padding: "1px 7px",
-          borderRadius: 999,
-          border: `1px solid ${kind === "steer" ? "color-mix(in srgb, var(--accent) 45%, transparent)" : "var(--border)"}`,
-          color: kind === "steer" ? "var(--accent)" : "var(--text-dim)",
-        }}
-      >
-        {kind}
+    <div title={text} className="chat-queue-row">
+      <span className={kind === "steer" ? "chat-queue-badge is-steer" : "chat-queue-badge is-followup"}>
+        {kind === "steer" ? (
+          <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 1 L9 5 L5 9" />
+            <line x1="1" y1="5" x2="9" y2="5" />
+          </svg>
+        ) : (
+          <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="5" y1="1" x2="5" y2="6" />
+            <polyline points="2.5 3.5 5 1 7.5 3.5" />
+            <line x1="2" y1="9" x2="8" y2="9" />
+          </svg>
+        )}
+        {label}
       </span>
-      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</span>
+      <span className="chat-queue-text">{text}</span>
     </div>
   );
 }
@@ -2474,83 +2465,6 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             />
           );
         })()}
-        {/* Queued steering / follow-up messages (delivered by pi on upcoming turns) */}
-        {((queuedMessages?.steering.length ?? 0) + (queuedMessages?.followUp.length ?? 0)) > 0 && (
-          <div style={{
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 72, // the header and one whole row
-            marginBottom: 8,
-            border: "1px solid var(--border)",
-            borderRadius: 6,
-            background: "var(--bg-panel)",
-            padding: "5px 0",
-          }}>
-            <div style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              padding: "2px 8px 4px 10px",
-            }}>
-              <span style={{
-                fontSize: 10,
-                fontFamily: "var(--font-mono)",
-                color: "var(--text-dim)",
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
-              }}>
-                {t("chat.queued", { count: (queuedMessages?.steering.length ?? 0) + (queuedMessages?.followUp.length ?? 0) })}
-              </span>
-              {onRecallQueue && (
-                <button
-                  onClick={onRecallQueue}
-                   title={t("chat.recallTitle")}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 12px",
-                    fontSize: 12,
-                    color: "var(--text)",
-                    background: "transparent",
-                    border: "1px solid var(--border)",
-                    borderRadius: 7,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "var(--bg-hover)";
-                    e.currentTarget.style.borderColor = "color-mix(in srgb, var(--accent) 45%, var(--border))";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "transparent";
-                    e.currentTarget.style.borderColor = "var(--border)";
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="9 14 4 9 9 4" />
-                    <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-                  </svg>
-                   {t("chat.recall")}
-                </button>
-              )}
-            </div>
-            {/* Only the rows scroll: a long queue must not push the input and its buttons off screen (#1428). */}
-            <div style={{
-              maxHeight: "min(180px, calc(var(--app-viewport-height, 100dvh) * 0.25))",
-              overflowY: "auto",
-              overscrollBehavior: "contain",
-            }}>
-              {queuedMessages?.steering.map((text, i) => (
-                <QueuedMessageRow key={`steer-${i}`} kind="steer" text={text} />
-              ))}
-              {queuedMessages?.followUp.map((text, i) => (
-                <QueuedMessageRow key={`followup-${i}`} kind="follow-up" text={text} />
-              ))}
-            </div>
-          </div>
-        )}
         {/* Retry banner */}
         {retryInfo && (
           <div style={{
@@ -2676,7 +2590,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         )}
 
         {/* Main input */}
-        <div style={{ position: "relative", minWidth: 0 }}>
+        <div style={{ position: "relative", minWidth: 0, ...(compact ? undefined : { display: "flex", flexDirection: "column", minHeight: 0 }) }}>
           {historyMenuOpen && !extensionUiOpen && inputHistory.length > 0 && (
             <div
               ref={historyMenuRef}
@@ -3104,24 +3018,31 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
               </div>
             );
           })()}
-          <div
-            className={compact ? undefined : "chat-composer-card"}
-            style={{
-              minWidth: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: compact ? 8 : 6,
-              alignItems: "stretch",
-              background: "var(--bg)",
-              border: compact ? "none" : `1px solid ${bashMode ? "var(--tool-bg)" : isStreaming && (onSteer || onFollowUp)
-                ? "rgba(234,179,8,0.45)"
-                : "color-mix(in srgb, var(--border) 78%, transparent)"}`,
-              borderRadius: compact ? 0 : isMobile ? 16 : 20,
-              padding: compact ? 0 : isMobile ? "8px 8px 6px 12px" : "12px 12px 8px 14px",
-              boxShadow: compact ? "none" : "0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.09)",
-              transition: "border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease",
-            } as React.CSSProperties}
-          >
+          {(() => {
+            const totalQueued = (queuedMessages?.steering.length ?? 0) + (queuedMessages?.followUp.length ?? 0);
+            const hasQueued = totalQueued > 0;
+            const composerCard = (
+              <div
+                className={compact ? undefined : "chat-composer-card"}
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  flexShrink: 0,
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: compact ? 8 : 6,
+                  alignItems: "stretch",
+                  background: "var(--bg)",
+                  border: compact ? "none" : `1px solid ${bashMode ? "var(--tool-bg)" : isStreaming && (onSteer || onFollowUp)
+                    ? "rgba(234,179,8,0.45)"
+                    : "color-mix(in srgb, var(--border) 78%, transparent)"}`,
+                  borderRadius: compact ? 0 : hasQueued ? (isMobile ? 14 : 18) : (isMobile ? 16 : 20),
+                  padding: compact ? 0 : isMobile ? "8px 8px 6px 12px" : "12px 12px 8px 14px",
+                  boxShadow: compact ? "none" : "0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.09)",
+                  transition: "border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, border-radius 160ms ease",
+                } as React.CSSProperties}
+              >
           <textarea
             ref={textareaRef}
             className="chat-input-textarea"
@@ -3840,6 +3761,60 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
           </div>}
           </div>
+            );
+            if (!hasQueued) return composerCard;
+            const steerLabel = t("chat.steer");
+            const followUpLabel = t("chat.followUp");
+            return (
+              <div
+                className={compact ? "chat-composer-queue-shell is-compact" : isMobile ? "chat-composer-queue-shell is-mobile" : "chat-composer-queue-shell"}
+              >
+                <div className="chat-queue-tray">
+                  <div className="chat-queue-header">
+                    <div className="chat-queue-title">
+                      <span className="chat-queue-dot" aria-hidden="true" />
+                      <span>{t("chat.queued", { count: totalQueued })}</span>
+                    </div>
+                    {onRecallQueue && (
+                      <button
+                        type="button"
+                        className="chat-queue-recall-btn"
+                        onClick={onRecallQueue}
+                        title={t("chat.recallTitle")}
+                      >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="9 14 4 9 9 4" />
+                          <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                        </svg>
+                        {t("chat.recall")}
+                      </button>
+                    )}
+                  </div>
+                  {/* Only the rows scroll: a long queue must not push the input and its buttons off screen (#1428). */}
+                  <div
+                    style={{
+                      maxHeight: "min(180px, calc(var(--app-viewport-height, 100dvh) * 0.25))",
+                      minHeight: 28,
+                      overflowY: "auto",
+                      overscrollBehavior: "contain",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 3,
+                      padding: "0 2px",
+                    }}
+                  >
+                    {queuedMessages?.steering.map((text, i) => (
+                      <QueuedMessageRow key={`steer-${i}`} kind="steer" label={steerLabel} text={text} />
+                    ))}
+                    {queuedMessages?.followUp.map((text, i) => (
+                      <QueuedMessageRow key={`followup-${i}`} kind="follow-up" label={followUpLabel} text={text} />
+                    ))}
+                  </div>
+                </div>
+                {composerCard}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Bash mode status label */}

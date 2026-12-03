@@ -16,6 +16,7 @@ import {
 } from "@/hooks/useChatAppearance";
 import { useEnterSendMode, setEnterSendMode } from "@/hooks/useEnterSendMode";
 import { useFilesPlacement, setFilesPlacement } from "@/hooks/useFilesPlacement";
+import { useNewSessionWorktreeMode, setNewSessionWorktreeMode } from "@/hooks/useNewSessionWorktreeMode";
 import { sendAgentCommand } from "@/lib/agent-client";
 import { clearStoredDrafts } from "@/lib/draft-store";
 import type { ProjectTrustStatus, ToolSettingsResponse } from "@/lib/api-types";
@@ -100,6 +101,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
   const { width: chatContentWidth, setWidth: setChatContentWidth, fontSize, setFontSize } = useChatAppearance();
   const enterSendMode = useEnterSendMode();
   const filesPlacement = useFilesPlacement();
+  const newSessionWorktreeMode = useNewSessionWorktreeMode();
   const [shellSettings, setShellSettings] = useState<ToolSettingsResponse | null>(null);
   const [shellSaving, setShellSaving] = useState(false);
   const [shellError, setShellError] = useState<string | null>(null);
@@ -438,6 +440,33 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
                   className="sr-only"
                 />
                 <span className="settings-send-mode-label">{t("settings.enterSendModeCtrlEnter")}</span>
+              </label>
+            </div>
+          </div>
+          <div className="settings-chat-option settings-chat-switch-option" role="radiogroup" aria-label={t("settings.newSessionWorktree")}>
+            <span>{t("settings.newSessionWorktree")}</span>
+            <div className="settings-send-mode-options">
+              <label className="settings-send-mode-option">
+                <input
+                  type="radio"
+                  name="new-session-worktree-mode"
+                  value="current"
+                  checked={newSessionWorktreeMode === "current"}
+                  onChange={() => setNewSessionWorktreeMode("current")}
+                  className="sr-only"
+                />
+                <span className="settings-send-mode-label">{t("settings.newSessionWorktreeCurrent")}</span>
+              </label>
+              <label className="settings-send-mode-option">
+                <input
+                  type="radio"
+                  name="new-session-worktree-mode"
+                  value="auto"
+                  checked={newSessionWorktreeMode === "auto"}
+                  onChange={() => setNewSessionWorktreeMode("auto")}
+                  className="sr-only"
+                />
+                <span className="settings-send-mode-label">{t("settings.newSessionWorktreeAuto")}</span>
               </label>
             </div>
           </div>

@@ -87,6 +87,14 @@ test("the worktree button needs a worktree list: a non-git folder or a subdirect
   );
 });
 
+test("autoWorktree mode shows the auto-create label and accent branch icon", () => {
+  const html = render({ autoWorktree: true, context: { ...context, currentWorktreePath: "/work/app" } });
+  assert.match(
+    html,
+    /<button type="button" class="project-picker-button" title="Create a new worktree automatically when the first message is sent" aria-haspopup="menu" aria-expanded="false"><svg width="11" height="11"[^>]*class="project-picker-icon is-linked"[\s\S]*?<\/svg><span class="project-picker-path"><span>Auto new worktree<\/span><\/span><svg width="9" height="9"/,
+  );
+});
+
 test("client code stays parseable by Safari 16.2 and its CSS flat", () => {
   for (const file of [source, contextSource]) {
     assert.doesNotMatch(file, /\(\?<[=!]/, "no RegExp lookbehind");

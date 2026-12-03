@@ -234,6 +234,8 @@ export interface UseAgentSessionOptions {
   sessionRunning?: boolean;
   newSessionCwd: string | null;
   newSessionDraftKey: string | null;
+  /** Create a fresh `<timestamp>-<rand4>` Git worktree automatically when this new session sends its first message. */
+  newSessionAutoWorktree?: boolean;
   /** A run ended; `aborted` when it was stopped rather than finished (pi's `agent_settled.aborted`). */
   onAgentEnd?: (end: AgentEndInfo) => void;
   /** An extension's `ctx.shutdown()` ended this session's runtime, as pi quits. Its file may remain. */
@@ -611,6 +613,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const slashCommandsLoadRef = useRef<Promise<SlashCommandInfo[] | null> | null>(null);
   const slashCommandsGenerationRef = useRef(0);
   const newSessionPromotedRef = useRef(false);
+  const newSessionAutoWorktreeRef = useRef(Boolean(opts.newSessionAutoWorktree));
+  newSessionAutoWorktreeRef.current = Boolean(opts.newSessionAutoWorktree);
+  const newSessionResolvedCwdRef = useRef<string | null>(null);
+  const newSessionCreatedWorktreeRef = useRef<{ path: string; branch: string; projectRoot: string; projectKey: string } | null>(null);
+  const newSessionMaterializedWorktreeRef = useRef(false);
   const newSessionModelOverrideRef = useRef<SelectedModel | null>(initialChoices?.model ?? null);
   const thinkingLevelOverrideRef = useRef<ConcreteThinkingLevel | null>(initialChoices?.thinkingLevel ?? null);
   const thinkingLevelPinsRef = useRef<Record<string, string>>({});
@@ -1085,10 +1092,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (input) input.rekeyDraft(provisionalDraftKey, sid);
       else rekeyDraft(provisionalDraftKey, sid);
     }
+    const effectiveCwd = newSessionResolvedCwdRef.current ?? newSessionCwd;
+    const createdWorktree = newSessionCreatedWorktreeRef.current;
     onSessionCreated?.({
       id: sid,
       path: "",
-      cwd: newSessionCwd,
+      cwd: effectiveCwd,
+      ...(createdWorktree ? {
+        projectRoot: createdWorktree.projectRoot,
+        projectKey: createdWorktree.projectKey,
+        branch: createdWorktree.branch,
+        isWorktree: true,
+      } : {}),
       name: undefined,
       created: new Date().toISOString(),
       modified: new Date().toISOString(),
@@ -1117,10 +1132,31 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, []);
 
-  const ensureNewSession = useCallback(async () => {
-    if (sessionIdRef.current) return sessionIdRef.current;
-    if (!isNew || !newSessionCwd) return sessionIdRef.current;
-    if (ensuringNewSessionRef.current) return ensuringNewSessionRef.current;
+  const ensureNewSession = useCallback(async (options?: { materializeWorktree?: boolean }) => {
+    const wantWorktree = Boolean(
+      options?.materializeWorktree
+      && newSessionAutoWorktreeRef.current
+      && !newSessionMaterializedWorktreeRef.current,
+    );
+    if (!wantWorktree) {
+      if (sessionIdRef.current) return sessionIdRef.current;
+      if (!isNew || !newSessionCwd) return sessionIdRef.current;
+      if (ensuringNewSessionRef.current) return ensuringNewSessionRef.current;
+    } else {
+      if (!isNew || !newSessionCwd) return sessionIdRef.current;
+      if (ensuringNewSessionRef.current) {
+        await ensuringNewSessionRef.current.catch(() => null);
+      }
+      if (newSessionMaterializedWorktreeRef.current && sessionIdRef.current) {
+        return sessionIdRef.current;
+      }
+    }
+
+    const replaceSessionId = wantWorktree ? sessionIdRef.current : null;
+    if (wantWorktree && replaceSessionId) {
+      eventConnectionRef.current?.close("deselected");
+      sessionIdRef.current = null;
+    }
 
     const promise = (async () => {
       // Only send explicit user overrides. The server resolves the current
@@ -1138,6 +1174,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         body: JSON.stringify({
           cwd: newSessionCwd,
           type: "ensure_session",
+          ...(wantWorktree ? { autoWorktree: true } : {}),
+          ...(replaceSessionId ? { replaceSessionId } : {}),
           ...(toolNames !== undefined ? { toolNames } : {}),
           ...(selectedModel ? { provider: selectedModel.provider, modelId: selectedModel.modelId } : {}),
           ...(selectedThinkingLevel
@@ -1155,11 +1193,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       const result = await res.json() as {
         sessionId: string;
+        cwd?: string;
+        worktree?: { path: string; branch: string; projectRoot: string; projectKey: string };
         model?: SelectedModel | null;
         thinkingLevel?: ThinkingLevelOption;
       };
       const realId = result.sessionId;
       sessionIdRef.current = realId;
+      if (result.cwd) newSessionResolvedCwdRef.current = result.cwd;
+      if (result.worktree) newSessionCreatedWorktreeRef.current = result.worktree;
+      if (wantWorktree) newSessionMaterializedWorktreeRef.current = true;
       applyNewSessionStartState(result, selectedModel, selectedThinkingLevel);
       return realId;
     })();
@@ -2419,8 +2462,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       if (isNew && newSessionCwd) {
         const selectedModel = newSessionModel;
-        const existingSid = sessionIdRef.current ?? await ensuringNewSessionRef.current;
-        const sid = existingSid ?? await ensureNewSession();
+        const existingSid = (!newSessionAutoWorktreeRef.current || newSessionMaterializedWorktreeRef.current)
+          ? (sessionIdRef.current ?? await ensuringNewSessionRef.current)
+          : null;
+        const sid = existingSid ?? await ensureNewSession({ materializeWorktree: true });
 
         if (!sid) throw new Error("Unable to create a session for the prompt");
         sentSessionId = sid;
@@ -2523,7 +2568,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setBashRunning(true);
     let deferred: PendingBash | null = null;
     try {
-      const sid = sessionIdRef.current ?? session?.id ?? await ensureNewSession();
+      const sid = (!newSessionAutoWorktreeRef.current || newSessionMaterializedWorktreeRef.current)
+        ? (sessionIdRef.current ?? session?.id ?? await ensureNewSession({ materializeWorktree: true }))
+        : (session?.id ?? await ensureNewSession({ materializeWorktree: true }));
       if (!sid) throw new Error("Unable to create a session for the shell command");
       // A `user_bash` handler's dialog (ctx.ui.confirm…) reaches the page only
       // through the stream, which a fresh composer has not opened yet. The
@@ -2976,7 +3023,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
     const [, commandName, rawArgs = ""] = match;
     const args = rawArgs.trim();
-    const sid = sessionIdRef.current ?? await ensureNewSession();
+    const sid = commandName === "name" && newSessionAutoWorktreeRef.current && !newSessionMaterializedWorktreeRef.current
+      ? await ensureNewSession({ materializeWorktree: true })
+      : (sessionIdRef.current ?? await ensureNewSession());
     const complete = (result: BuiltinSlashCommandResult): BuiltinSlashCommandResult => {
       if (!result.handled) return result;
       if (result.error) {

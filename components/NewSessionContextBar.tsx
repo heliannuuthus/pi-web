@@ -23,7 +23,9 @@ interface Props {
   /** "Open another project…": the folder picker, which hands its folder to `onPick`. */
   onOpenFolder: (opener: HTMLElement | null) => void;
   onRefreshWorktrees: () => void;
-  onCreateWorktree: (project: ProjectChoice, branch: string) => Promise<{ path: string } | { error: string }>;
+  onCreateWorktree: (project: ProjectChoice, branch?: string) => Promise<{ path: string; branch?: string } | { error: string }>;
+  autoWorktree?: boolean;
+  onToggleAutoWorktree?: (enabled: boolean) => void;
 }
 
 // The home folder the paths (the menus', a detached checkout's in the
@@ -65,6 +67,8 @@ export function NewSessionContextBar({
   onOpenFolder,
   onRefreshWorktrees,
   onCreateWorktree,
+  autoWorktree = false,
+  onToggleAutoWorktree,
 }: Props) {
   const { t } = useI18n();
   const [homeDir, setHomeDir] = useState(() => homeDirFound);
@@ -110,6 +114,8 @@ export function NewSessionContextBar({
         onOpenFolder={onOpenFolder}
         onRefreshWorktrees={onRefreshWorktrees}
         onCreateWorktree={onCreateWorktree}
+        autoWorktree={autoWorktree}
+        onToggleAutoWorktree={onToggleAutoWorktree}
       />
     </div>
   );

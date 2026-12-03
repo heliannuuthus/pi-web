@@ -32,7 +32,10 @@ The project group's `⋯` menu also offers **Open in new tab**. It opens a new c
 
 ## Creating a Worktree
 
-Choose `New worktree...` from the worktree menu and enter a branch name. From the bar above an empty new chat, the new chat then moves into the new worktree.
+You can create a worktree in two ways:
+
+1. **Auto new worktree switch (new sessions)**: In a new session's worktree menu (above the message box), toggle on `Auto new worktree` (also available under **Settings → General → Chat → New session worktree**). While turned on, manual checkout selection and manual worktree creation below are disabled; no checkout is created while the chat is empty, and sending the first message automatically creates `<repo>-worktrees/<YYYYMMDD-HHmmss-xxxx>` and starts the session there. Toggle it off anytime to pick `main` or an existing checkout, or to create one manually.
+2. **New worktree...**: Choose `New worktree...` from the worktree menu. Enter a custom branch name, or toggle on `Auto-generate branch name` to hide the branch input and create `<repo>-worktrees/<YYYYMMDD-HHmmss-xxxx>` immediately. From the bar above an empty new chat, the new chat then moves into the new worktree.
 
 Pi Web creates the checkout at:
 
