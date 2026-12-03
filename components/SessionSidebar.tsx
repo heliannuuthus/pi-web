@@ -294,8 +294,10 @@ export interface SessionSidebarControl {
   openDefaultDirectoryForNewSession(onPicked: (target: NewSessionTarget) => void): void;
   /** Lists the worktrees of the sidebar's cwd again (the composer's worktree menu opening). */
   refreshWorktrees(): void;
-  /** Creates a worktree of `project` and lists it at once; the caller starts the session in it. */
-  createWorktree(project: ProjectChoice, branch: string): Promise<{ path: string } | { error: string }>;
+  /** Creates a worktree of `project` (auto-naming `<timestamp>-<rand4>` when `branch` is omitted) and lists it at once. */
+  createWorktree(project: ProjectChoice, branch?: string): Promise<{ path: string; branch: string } | { error: string }>;
+  /** Records and selects a worktree created on session startup so the Explorer and switcher follow immediately. */
+  adoptWorktree(worktree: { path: string; branch: string | null; projectKey: string; projectRoot: string }): void;
   /** Opens a listed session as picking it from the list does (a side chat as
    *  its parent's tab, as a search hit opens it); false when it is not listed. */
   openSession(sessionId: string): boolean;
@@ -1224,12 +1226,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   // Both pickers create through here: the worktree is listed at once, so
   // projectFor() keeps it in the project before the refetch lands, and
   // listed even when nobody moves there. The picker moves there itself.
-  const createWorktree = useCallback(async (project: ProjectChoice, branch: string): Promise<{ path: string } | { error: string }> => {
+  const createWorktree = useCallback(async (project: ProjectChoice, branch?: string): Promise<{ path: string; branch: string } | { error: string }> => {
     try {
+      const trimmedBranch = branch?.trim();
       const res = await fetch("/api/worktrees", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: project.root, branch }),
+        body: JSON.stringify(trimmedBranch ? { cwd: project.root, branch: trimmedBranch } : { cwd: project.root, auto: true }),
       });
       const data = await res.json().catch(() => ({})) as { path?: string; error?: string; code?: string; branch?: string; worktreePath?: string };
       if (!res.ok || data.error || !data.path) {
@@ -1239,13 +1242,21 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
           : failure;
       }
       const path = data.path;
-      addListedWorktree(project.key, { path, branch, isMain: false });
+      const resolvedBranch = data.branch ?? trimmedBranch ?? "";
+      addListedWorktree(project.key, { path, branch: resolvedBranch || null, isMain: false });
       reloadWorktrees();
-      return { path };
+      return { path, branch: resolvedBranch };
     } catch (e) {
       return { error: errorMessage(e) };
     }
   }, [t, addListedWorktree, reloadWorktrees]);
+
+  const adoptWorktree = useCallback(({ path, branch, projectKey, projectRoot }: { path: string; branch: string | null; projectKey: string; projectRoot: string }) => {
+    setValidatedProject({ cwd: path, root: projectRoot, key: projectKey });
+    addListedWorktree(projectKey, { path, branch, isMain: false });
+    setSelectedCwd(path);
+    reloadWorktrees();
+  }, [addListedWorktree, reloadWorktrees]);
 
   // The files tab's remove button. A checkout with changes answers "dirty",
   // and the picker asks before retrying with force.
@@ -1345,7 +1356,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     },
     refreshWorktrees: reloadWorktrees,
     createWorktree,
-  }), [createWorktree, reloadWorktrees]);
+    adoptWorktree,
+  }), [adoptWorktree, createWorktree, reloadWorktrees]);
 
   // Where the "+" buttons start: the sidebar's cwd, or its project's root
   // once the cwd's folder is known to be gone (a removed worktree, #1875).

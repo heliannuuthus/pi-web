@@ -78,6 +78,10 @@ interface Props {
   worktreeHint?: { label: string; title: string } | null;
   /** The "New worktree…" form's title. */
   newWorktreeTitle: string;
+  /** True when a fresh composer will create a new worktree automatically on first message. */
+  autoWorktree?: boolean;
+  /** Offered in a fresh composer's worktree menu: toggle auto-create-on-send mode. */
+  onToggleAutoWorktree?: (enabled: boolean) => void;
   handleRef?: Ref<ProjectWorktreePickerHandle>;
   /** A project or checkout other than the one in use was picked, or a checkout was just created. */
   onPick: (target: NewSessionTarget, from: ProjectWorktreeControl) => void;
@@ -85,7 +89,7 @@ interface Props {
   /** "Open another project…": the folder picker. Focus goes back to `opener` when nothing moves. */
   onOpenFolder: (opener: HTMLElement | null) => void;
   onRefreshWorktrees: () => void;
-  onCreateWorktree: (project: ProjectChoice, branch: string) => Promise<{ path: string } | { error: string }>;
+  onCreateWorktree: (project: ProjectChoice, branch?: string) => Promise<{ path: string; branch?: string } | { error: string }>;
   /** Given, each linked checkout has a remove button (the files tab). */
   onRemoveWorktree?: (project: ProjectChoice, path: string, force: boolean) => Promise<WorktreeRemoval>;
 }
@@ -209,6 +213,8 @@ export function ProjectWorktreePicker({
   projectActivity,
   worktreeHint = null,
   newWorktreeTitle,
+  autoWorktree = false,
+  onToggleAutoWorktree,
   handleRef,
   onPick,
   onUseDefaultDirectory,
@@ -300,7 +306,7 @@ export function ProjectWorktreePicker({
     setMenu((state) => (state?.kind === "worktree" ? { ...state, id, body, removing: false } : state));
   };
 
-  const createWorktree = async (branch: string) => {
+  const createWorktree = async (branch?: string) => {
     const state = menuRef.current;
     if (!state || state.body?.kind !== "create" || !project) return;
     const { id } = state;
@@ -308,7 +314,7 @@ export function ProjectWorktreePicker({
       updateMenu(id, (menuState) => ({ ...menuState, body: { kind: "create", busy, error } }));
     };
     setForm(true, null);
-    let result: { path: string } | { error: string };
+    let result: { path: string; branch?: string } | { error: string };
     try {
       result = await onCreateWorktree(project, branch);
     } catch (e) {
@@ -398,7 +404,43 @@ export function ProjectWorktreePicker({
     ];
   };
 
+  const toggleAutoWorktree = () => {
+    if (!onToggleAutoWorktree) return;
+    const next = !autoWorktree;
+    if (next && menuRef.current?.body?.kind === "create") {
+      showBody(null);
+    }
+    onToggleAutoWorktree(next);
+  };
+
   const worktreeItems = (): SidebarMenuItem[] => [
+    ...(onToggleAutoWorktree ? [{
+      type: "custom",
+      id: "worktree:__auto__",
+      content: (
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={autoWorktree}
+          tabIndex={-1}
+          title={t("sidebar.autoNewWorktreeTitle")}
+          data-sidebar-menu-item=""
+          className="sidebar-worktree-auto-switch"
+          onClick={toggleAutoWorktree}
+          onKeyDown={(event) => {
+            if ((event.key !== "Enter" && event.key !== " ") || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            toggleAutoWorktree();
+          }}
+        >
+          <span className="sidebar-worktree-auto-switch-label">{t("sidebar.autoNewWorktree")}</span>
+          <span className="config-switch is-small" aria-checked={autoWorktree} aria-hidden="true">
+            <span className="config-switch-knob" />
+          </span>
+        </button>
+      ),
+    } satisfies SidebarMenuItem] : []),
+    ...(onToggleAutoWorktree && !classic && !mobile ? [{ type: "separator", id: "auto-separator" } as const] : []),
     ...(worktrees ?? []).map((worktree): SidebarMenuItem => classic && body?.kind === "remove" && body.dirty && body.worktree.path === worktree.path ? {
       type: "custom",
       id: `worktree:${worktree.path}`,
@@ -417,35 +459,37 @@ export function ProjectWorktreePicker({
       path: classic,
       note: worktree.isMain ? t("sidebar.main") : undefined,
       title: worktree.path,
-      checked: worktree.path === current?.path,
+      checked: !autoWorktree && worktree.path === current?.path,
+      disabled: autoWorktree,
       secondary: onRemoveWorktree && !worktree.isMain ? {
         label: t("sidebar.removeWorktreeTitle", { path: worktree.path }),
         icon: <TrashIcon size={12} />,
         danger: true,
-        disabled: menu?.removing,
+        disabled: menu?.removing || autoWorktree,
         onSelect: ({ keepOpen }) => {
           keepOpen();
           void removeWorktree(worktree, false);
         },
       } : undefined,
       onSelect: () => {
-        if (project && worktree.path !== current?.path) {
+        if (!autoWorktree && project && worktree.path !== current?.path) {
           onPick({ cwd: worktree.path, projectKey: project.key, projectRoot: project.root }, "worktree");
         }
       },
     }),
-    // Classic: no line of its own (the rows have theirs), and gone while its form shows below.
-    ...(classic ? [] : [{ type: "separator", id: "separator" } as const]),
-    ...(classic && body?.kind === "create" ? [] : [{
+    // When auto-create is turned on, manual creation below is turned off and hidden.
+    ...(!autoWorktree && !classic ? [{ type: "separator", id: "separator" } as const] : []),
+    ...(!autoWorktree && !(classic && body?.kind === "create") ? [{
       type: "item",
       id: "new-worktree",
       label: t("sidebar.newWorktree"),
       icon: <PlusIcon size={13} />,
+      disabled: menu?.removing,
       onSelect: ({ keepOpen }) => {
         keepOpen();
         showBody({ kind: "create", busy: false, error: null });
       },
-    } satisfies SidebarMenuItem]),
+    } satisfies SidebarMenuItem] : []),
   ];
 
   const body = menu?.kind === "worktree" ? menu.body : null;
@@ -459,7 +503,7 @@ export function ProjectWorktreePicker({
   if (classic && menu?.kind === "worktree") {
     menuTitle = t("sidebar.switchWorktree");
     menuItems = worktreeItems();
-    if (body?.kind === "create") {
+    if (!autoWorktree && body?.kind === "create") {
       menuFooter = (
         <WorktreeCreateForm
           heading={null}
@@ -473,7 +517,7 @@ export function ProjectWorktreePicker({
     } else if (body?.kind === "remove" && body.error) {
       menuFooter = <div className="sidebar-worktree-error" role="alert">{body.error}</div>;
     }
-  } else if (body?.kind === "create") {
+  } else if (!autoWorktree && body?.kind === "create") {
     menuTitle = newWorktreeTitle;
     menuBody = (
       <WorktreeCreateForm
@@ -554,19 +598,19 @@ export function ProjectWorktreePicker({
           ref={worktreeRef}
           type="button"
           className="project-picker-button"
-          title={current ? t("sidebar.worktreePath", { path: current.path }) : t("sidebar.switchWorktree")}
+          title={autoWorktree ? t("sidebar.autoNewWorktreeTitle") : current ? t("sidebar.worktreePath", { path: current.path }) : t("sidebar.switchWorktree")}
           aria-haspopup="menu"
           aria-expanded={menu?.kind === "worktree"}
           onClick={(event) => openMenu("worktree", event.currentTarget)}
         >
           {/* A linked checkout's branch icon in the accent, as the main checkout's is not. */}
-          <BranchIcon size={11} className={current && !current.isMain ? "project-picker-icon is-linked" : "project-picker-icon"} />
-          <span className="project-picker-path"><span>{current ? current.branch ?? displayPath(current.path, homeDir) : "…"}</span></span>
+          <BranchIcon size={11} className={autoWorktree || (current && !current.isMain) ? "project-picker-icon is-linked" : "project-picker-icon"} />
+          <span className="project-picker-path"><span>{autoWorktree ? t("sidebar.autoNewWorktree") : current ? current.branch ?? displayPath(current.path, homeDir) : "…"}</span></span>
           {/* Only in the files tab: in the row the box is a share of a
               narrow sidebar and the branch needs the room; inline the
               branch is text on the page. The icon (the accent only for a
               linked checkout) still tells the main one. */}
-          {current?.isMain && layout === "stacked" && <span className="project-picker-note">{t("sidebar.main")}</span>}
+          {!autoWorktree && current?.isMain && layout === "stacked" && <span className="project-picker-note">{t("sidebar.main")}</span>}
           {stacked && worktrees.length > 1 && <span className="project-picker-note">{worktrees.length}</span>}
           <ChevronIcon size={9} className="project-picker-chevron sidebar-icon-down" />
         </button>

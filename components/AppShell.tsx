@@ -34,6 +34,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useFontPreferences } from "@/hooks/useFontPreferences";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile, useIsNarrowMobile } from "@/hooks/useIsMobile";
+import { useNewSessionWorktreeMode, setNewSessionWorktreeMode } from "@/hooks/useNewSessionWorktreeMode";
 import { useViewportHeight } from "@/hooks/useViewportHeight";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useAudio } from "@/hooks/useAudio";
@@ -259,6 +260,8 @@ export function AppShell() {
   const [initialCwdError, setInitialCwdError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [sessionKey, setSessionKey] = useState(0);
+  const defaultNewSessionWorktreeMode = useNewSessionWorktreeMode();
+  const [newSessionWorktreeOverride, setNewSessionWorktreeOverride] = useState<{ forSessionKey: number; mode: "current" | "auto" } | null>(null);
   const sessionScrollPositionsRef = useRef(new Map<string, ChatScrollPosition>());
   const handleSessionScrollPositionChange = useCallback((sessionId: string, position: ChatScrollPosition) => {
     sessionScrollPositionsRef.current.set(sessionId, position);
@@ -1217,7 +1220,16 @@ export function AppShell() {
     invalidateWorkspaceRestore();
     activeNewSessionDraftKeyRef.current = null;
     setNewSessionCwd(null);
+    setNewSessionWorktreeOverride(null);
     setSelectedSession(session);
+    if (session.isWorktree && session.cwd && session.projectKey && session.projectRoot) {
+      sidebarControlRef.current?.adoptWorktree({
+        path: session.cwd,
+        branch: session.branch ?? null,
+        projectKey: session.projectKey,
+        projectRoot: session.projectRoot,
+      });
+    }
     hydrateSelectedSession(session.id);
     router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
   }, [invalidateWorkspaceRestore, router, hydrateSelectedSession]);
@@ -1719,28 +1731,50 @@ export function AppShell() {
   const handleRefreshNewSessionWorktrees = useCallback(() => {
     sidebarControlRef.current?.refreshWorktrees();
   }, []);
-  const handleCreateNewSessionWorktree = useCallback(async (project: ProjectChoice, branch: string) => {
+  const handleCreateNewSessionWorktree = useCallback(async (project: ProjectChoice, branch?: string) => {
     const control = sidebarControlRef.current;
     if (!control) throw new Error("The session sidebar is not mounted");
     const result = await control.createWorktree(project, branch);
     // The bar moves there next, before any report lists it.
-    if ("path" in result) newSessionMoveRef.current = { cwd: result.path, project, branch };
+    if ("path" in result) newSessionMoveRef.current = { cwd: result.path, project, branch: result.branch ?? branch ?? null };
     return result;
   }, []);
   const handleNewSessionBarFocusDone = useCallback(() => {
     newSessionBarFocusRef.current = null;
   }, []);
+  const activeWorktreeOverride = newSessionWorktreeOverride?.forSessionKey === sessionKey
+    ? newSessionWorktreeOverride.mode
+    : null;
+  const newSessionAutoWorktree = selectedSession === null
+    && effectiveNewSessionCwd !== null
+    && (activeWorktreeOverride ?? defaultNewSessionWorktreeMode) === "auto";
+  const handleBarPickNewSessionContext = useCallback((target: NewSessionTarget, from: NewSessionContextControl) => {
+    if (selectedSession !== null || !effectiveNewSessionCwd) return;
+    if (from === "worktree") {
+      const nextSessionKey = target.cwd === effectiveNewSessionCwd ? sessionKey : sessionKey + 1;
+      setNewSessionWorktreeOverride({ forSessionKey: nextSessionKey, mode: "current" });
+    } else {
+      setNewSessionWorktreeOverride(null);
+    }
+    handlePickNewSessionContext(target, from);
+  }, [effectiveNewSessionCwd, handlePickNewSessionContext, selectedSession, sessionKey]);
+  const handleToggleAutoWorktree = useCallback((enabled: boolean) => {
+    setNewSessionWorktreeMode(enabled ? "auto" : "current");
+    setNewSessionWorktreeOverride({ forSessionKey: sessionKey, mode: enabled ? "auto" : "current" });
+  }, [sessionKey]);
   const newSessionContextBar = selectedSession === null && effectiveNewSessionCwd ? (
     <NewSessionContextBar
       context={contextForCwd(sidebarNewSessionContext, effectiveNewSessionCwd, newSessionMoveRef.current)}
       mobile={isMobile}
       initialFocus={newSessionBarFocusRef.current}
       onInitialFocusDone={handleNewSessionBarFocusDone}
-      onPick={handlePickNewSessionContext}
+      onPick={handleBarPickNewSessionContext}
       onUseDefaultDirectory={handleDefaultDirectoryForNewSession}
       onOpenFolder={handleOpenFolderForNewSession}
       onRefreshWorktrees={handleRefreshNewSessionWorktrees}
       onCreateWorktree={handleCreateNewSessionWorktree}
+      autoWorktree={newSessionAutoWorktree}
+      onToggleAutoWorktree={handleToggleAutoWorktree}
     />
   ) : null;
   const showChat = selectedSession !== null || effectiveNewSessionCwd !== null;
@@ -2623,6 +2657,7 @@ export function AppShell() {
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
+              newSessionAutoWorktree={newSessionAutoWorktree}
               newSessionContextBar={newSessionContextBar}
               initialNewSessionChoices={selectedSession === null ? carriedNewSessionChoices : null}
               onNewSessionChoicesChange={handleNewSessionChoicesChange}
