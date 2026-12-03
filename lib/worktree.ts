@@ -1,4 +1,5 @@
 import { execFile } from "child_process";
+import { randomInt } from "crypto";
 import { existsSync, mkdirSync, readFileSync, realpath, realpathSync } from "fs";
 import { access, lstat } from "fs/promises";
 import { basename, dirname, join, resolve } from "path";
@@ -397,6 +398,32 @@ function sanitizeBranchForDir(branch: string): string {
   return branch.replace(/[\/\\:*?"<>|\s]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
+const AUTO_WORKTREE_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+/** Timestamp + 4 random chars (`YYYYMMDD-HHmmss-xxxx`) for zero-prompt worktree creation. */
+export function generateAutoWorktreeBranch(now = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  let suffix = "";
+  for (let i = 0; i < 4; i += 1) {
+    suffix += AUTO_WORKTREE_CHARS[randomInt(0, AUTO_WORKTREE_CHARS.length)];
+  }
+  return `${stamp}-${suffix}`;
+}
+
+/** True when `cwd` is the top-level directory of a Git checkout whose worktrees can be listed. */
+export async function canManageWorktrees(cwd: string): Promise<boolean> {
+  if (!existsSync(cwd)) return false;
+  const project = await resolveProject(cwd);
+  if (!project.isTopLevel) return false;
+  try {
+    await listWorktrees(cwd);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A branch git will not check out twice: it is the branch of another worktree.
  * `missing`: that worktree's folder is gone, and git keeps the branch until
@@ -467,6 +494,32 @@ export async function addWorktree(cwd: string, branch: string): Promise<{ path: 
   allowFileRoot(worktreePath);
   invalidateProjectCache();
   return { path: worktreePath, branch: trimmed };
+}
+
+export async function addAutoWorktree(cwd: string): Promise<{ path: string; branch: string }> {
+  const repoRoot = await getRepoRoot(cwd);
+  const registered = await listRegisteredWorktrees(repoRoot);
+  const baseDir = `${resolve(repoRoot)}-worktrees`;
+
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = generateAutoWorktreeBranch();
+    if (registered.some((worktree) => worktree.branch === candidate)) continue;
+    if (existsSync(join(baseDir, candidate))) continue;
+    let refExists = false;
+    for (const ref of [`refs/heads/${candidate}`, `refs/remotes/origin/${candidate}`]) {
+      try {
+        await git(repoRoot, ["rev-parse", "--verify", "--quiet", ref]);
+        refExists = true;
+        break;
+      } catch {
+        // Ref does not exist yet.
+      }
+    }
+    if (refExists) continue;
+    return addWorktree(repoRoot, candidate);
+  }
+
+  throw new Error("Unable to generate a unique worktree branch name");
 }
 
 export async function removeWorktree(cwd: string, worktreePath: string, force = false): Promise<void> {

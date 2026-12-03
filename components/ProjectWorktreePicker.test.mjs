@@ -8,6 +8,7 @@ const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { ProjectWorktreePicker, WorktreeRemoveForm } = await jiti.import("./ProjectWorktreePicker.tsx");
+const { WorktreeCreateForm } = await jiti.import("./WorktreeCreateForm.tsx");
 const { SidebarMenuSurface } = await jiti.import("./SidebarMenu.tsx");
 const source = await readFile(new URL("./ProjectWorktreePicker.tsx", import.meta.url), "utf8");
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -156,6 +157,20 @@ test("stacked: no project yet, and no worktree list", () => {
 
 test("only the files tab removes worktrees, never the main one", () => {
   assert.match(source, /secondary: onRemoveWorktree && !worktree\.isMain \? \{/);
+});
+
+test("WorktreeCreateForm has an auto-branch-name switch that requires a branch name until toggled on", () => {
+  const formHtml = renderToStaticMarkup(h(I18nProvider, null, h(WorktreeCreateForm, {
+    heading: null,
+    busy: false,
+    error: null,
+    showCancel: true,
+    onCreate: noop,
+    onCancel: noop,
+  })));
+  assert.match(formHtml, /role="switch" aria-checked="false"[^>]*class="sidebar-worktree-form-switch">[\s\S]*?Auto-generate branch name/);
+  assert.match(formHtml, /placeholder="branch name"/);
+  assert.match(formHtml, /<button type="button" class="sidebar-worktree-create" disabled="">Create<\/button>/);
 });
 
 test("client code stays parseable by Safari 16.2 and its CSS flat", () => {

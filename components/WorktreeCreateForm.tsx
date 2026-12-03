@@ -21,34 +21,58 @@ export function WorktreeCreateForm({
   busy: boolean;
   error: string | null;
   showCancel: boolean;
-  onCreate: (branch: string) => void;
+  onCreate: (branch?: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useI18n();
+  const [autoName, setAutoName] = useState(false);
   const [branch, setBranch] = useState("");
   const trimmed = branch.trim();
+  const canSubmit = !busy && (autoName || Boolean(trimmed));
   const submit = () => {
-    if (trimmed && !busy) onCreate(trimmed);
+    if (!canSubmit) return;
+    onCreate(autoName ? undefined : trimmed);
   };
   return (
     <div className="sidebar-worktree-form">
       {heading && <div className="sidebar-menu-header">{heading}</div>}
-      <input
-        className="sidebar-worktree-input"
-        data-sidebar-menu-autofocus=""
-        value={branch}
-        readOnly={busy}
-        placeholder={t("sidebar.branchName")}
-        aria-label={t("sidebar.branchName")}
-        onChange={(event) => setBranch(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
-          event.preventDefault();
-          submit();
-        }}
-      />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={autoName}
+        disabled={busy}
+        className="sidebar-worktree-form-switch"
+        onClick={() => { if (!busy) setAutoName((prev) => !prev); }}
+      >
+        <span className="sidebar-worktree-auto-switch-label">{t("sidebar.autoBranchName")}</span>
+        <span className="config-switch is-small" aria-checked={autoName} aria-hidden="true">
+          <span className="config-switch-knob" />
+        </span>
+      </button>
+      {!autoName && (
+        <input
+          className="sidebar-worktree-input"
+          data-sidebar-menu-autofocus=""
+          value={branch}
+          readOnly={busy}
+          placeholder={t("sidebar.branchName")}
+          aria-label={t("sidebar.branchName")}
+          onChange={(event) => setBranch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            submit();
+          }}
+        />
+      )}
       <div className="sidebar-worktree-form-buttons">
-        <button type="button" className="sidebar-worktree-create" disabled={busy || !trimmed} onClick={submit}>
+        <button
+          type="button"
+          className="sidebar-worktree-create"
+          data-sidebar-menu-autofocus={autoName ? "" : undefined}
+          disabled={!canSubmit}
+          onClick={submit}
+        >
           {busy ? t("sidebar.creating") : t("sidebar.create")}
         </button>
         {showCancel && (

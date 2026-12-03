@@ -3,10 +3,12 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { existsSync } from "fs";
 import { randomUUID } from "crypto";
 import { allowFileRoot } from "@/lib/file-access";
+import { projectIdentityKey } from "@/lib/project-identity";
 import { invalidateSessionListCache } from "@/lib/session-reader";
-import { startRpcSession } from "@/lib/rpc-manager";
+import { getLiveRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { cwdMissingBody } from "@/lib/missing-cwd";
 import { isThinkingLevel } from "@/lib/thinking-levels";
+import { addAutoWorktree, canManageWorktrees, resolveProject } from "@/lib/worktree";
 import { errorMessage, httpErrorStatus, refusal } from "@/lib/errors";
 
 function parseThinkingLevel(value: unknown): ThinkingLevel | undefined {
@@ -46,17 +48,47 @@ export async function POST(req: Request) {
     }
 
     // Use a one-time key so startRpcSession's lock doesn't conflict with real session ids
-    const { provider, modelId, toolNames, thinkingLevel, ...promptCommand } = command as { provider?: string; modelId?: string; toolNames?: string[]; thinkingLevel?: unknown; [key: string]: unknown };
+    const { provider, modelId, toolNames, thinkingLevel, autoWorktree, replaceSessionId, ...promptCommand } = command as {
+      provider?: string;
+      modelId?: string;
+      toolNames?: string[];
+      thinkingLevel?: unknown;
+      autoWorktree?: boolean;
+      replaceSessionId?: string;
+      [key: string]: unknown;
+    };
     if ((provider && !modelId) || (!provider && modelId)) {
       throw refusal("provider and modelId must be provided together", 400);
     }
     const explicitThinkingLevel = parseThinkingLevel(thinkingLevel);
 
+    if (typeof replaceSessionId === "string" && replaceSessionId) {
+      const stale = getLiveRpcSession(replaceSessionId);
+      const staleFile = stale?.inner?.sessionManager?.getSessionFile() ?? stale?.sessionFile;
+      if (stale && !stale.isRunning() && !(staleFile && existsSync(staleFile))) {
+        await stale.shutdown().catch(() => {});
+      }
+    }
+
+    let effectiveCwd = cwd;
+    let createdWorktree: { path: string; branch: string; projectRoot: string; projectKey: string } | null = null;
+    if (autoWorktree === true && await canManageWorktrees(cwd)) {
+      const created = await addAutoWorktree(cwd);
+      const project = await resolveProject(created.path);
+      effectiveCwd = created.path;
+      createdWorktree = {
+        path: created.path,
+        branch: created.branch,
+        projectRoot: project.projectRoot,
+        projectKey: projectIdentityKey(project.projectRoot),
+      };
+    }
+
     // Must be unique per request: startRpcSession coalesces concurrent callers
     // that share a key onto one session. Date.now() (ms resolution) collides for
     // requests in the same millisecond, merging two new sessions into one.
     const tempKey = `__new__${randomUUID()}`;
-    const { session, realSessionId } = await startRpcSession(tempKey, "", cwd, {
+    const { session, realSessionId } = await startRpcSession(tempKey, "", effectiveCwd, {
       ...(toolNames ? { toolNames } : {}),
       ...(provider && modelId ? { initialModel: { provider, modelId } } : {}),
       ...(explicitThinkingLevel ? { thinkingLevel: explicitThinkingLevel } : {}),
@@ -65,7 +97,7 @@ export async function POST(req: Request) {
     // Keep the files-route allowed-roots cache (see app/api/files/[...path]/route.ts)
     // in sync so the new cwd is immediately readable via /api/files. Without this,
     // a file request under a brand-new cwd would 403 for up to the cache TTL.
-    allowFileRoot(cwd);
+    allowFileRoot(effectiveCwd);
     invalidateSessionListCache();
 
     // Answers before session_start has finished when it waits on an extension dialog (#1678):
@@ -79,6 +111,8 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         sessionId: realSessionId,
+        cwd: effectiveCwd,
+        ...(createdWorktree ? { worktree: createdWorktree } : {}),
         data: null,
         model: state.model
           ? { provider: state.model.provider, modelId: state.model.id }
@@ -93,6 +127,8 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       sessionId: realSessionId,
+      cwd: effectiveCwd,
+      ...(createdWorktree ? { worktree: createdWorktree } : {}),
       data: result,
       model: state.model
         ? { provider: state.model.provider, modelId: state.model.id }
