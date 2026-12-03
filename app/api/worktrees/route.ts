@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { existsSync } from "fs";
-import { addWorktree, findCurrentWorktreePath, listWorktrees, removeWorktree, resolveProject, WorktreeBranchInUseError, worktreeRemovalRequiresForce } from "@/lib/worktree";
+import { addAutoWorktree, addWorktree, findCurrentWorktreePath, listWorktrees, removeWorktree, resolveProject, WorktreeBranchInUseError, worktreeRemovalRequiresForce } from "@/lib/worktree";
 import { allowFileRoot, getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } from "@/lib/file-access";
 import { projectIdentityKey } from "@/lib/project-identity";
 import { errorMessage } from "@/lib/errors";
@@ -54,16 +54,18 @@ export async function GET(req: Request) {
   }
 }
 
-// POST /api/worktrees  body: { cwd, branch }  →  { path, branch }
+// POST /api/worktrees  body: { cwd, branch?, auto? }  →  { path, branch }
+//   When `auto: true` and `branch` is omitted/blank, generates a `<timestamp>-<rand4>` branch.
 //   409 { code: "branch_in_use", branch, worktreePath } when another worktree has the branch,
 //   code "branch_worktree_missing" when that worktree's folder is gone (git worktree prune clears it)
 export async function POST(req: Request) {
   try {
-    const body = await req.json() as { cwd?: string; branch?: string };
+    const body = await req.json() as { cwd?: string; branch?: string; auto?: boolean };
     if (!body.cwd || typeof body.cwd !== "string") {
       return NextResponse.json({ error: "cwd is required" }, { status: 400 });
     }
-    if (!body.branch || typeof body.branch !== "string") {
+    const auto = body.auto === true && (!body.branch || !body.branch.trim());
+    if (!auto && (!body.branch || typeof body.branch !== "string")) {
       return NextResponse.json({ error: "branch is required" }, { status: 400 });
     }
     const denied = await checkCwdAllowed(body.cwd);
@@ -72,7 +74,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `Directory does not exist: ${body.cwd}` }, { status: 400 });
     }
 
-    const result = await addWorktree(body.cwd, body.branch);
+    const result = auto
+      ? await addAutoWorktree(body.cwd)
+      : await addWorktree(body.cwd, body.branch!);
     return NextResponse.json(result);
   } catch (error) {
     const message = errorMessage(error);
