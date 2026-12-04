@@ -74,7 +74,7 @@ function wireChildProcessLifecycle(
 
   child.on("error", handleError);
 
-  child.once("exit", (code, signal) => {
+  const handleExit = (code, signal) => {
     unwire();
 
     // A shutdown the user asked for needs no explanation; anything else left
@@ -86,7 +86,14 @@ function wireChildProcessLifecycle(
     }
 
     parentProcess.exit(code ?? getSignalExitCode(signal));
-  });
+  };
+
+  child.once("exit", handleExit);
+
+  return function detach() {
+    unwire();
+    child.removeListener("exit", handleExit);
+  };
 }
 
 module.exports = { ignoreClosedOutput, wireChildProcessLifecycle };
