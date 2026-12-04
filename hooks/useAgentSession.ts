@@ -941,7 +941,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
     const replaceSessionId = wantWorktree ? sessionIdRef.current : null;
     if (wantWorktree && replaceSessionId) {
-      eventConnectionRef.current?.close("deselected");
+      closeEvents("deselected");
       sessionIdRef.current = null;
     }
 
@@ -1001,7 +1001,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } finally {
       ensuringNewSessionRef.current = null;
     }
-  }, [applyNewSessionStartState, isNew, newSessionCwd, toolPreset, newSessionModelOverrideRef, setPendingModel, thinkingLevelOverrideRef]);
+  }, [applyNewSessionStartState, closeEvents, isNew, newSessionCwd, toolPreset, newSessionModelOverrideRef, setPendingModel, thinkingLevelOverrideRef]);
 
   // Opening the System or Tools panel may initialize an otherwise dormant
   // session. This is deliberately a non-prompt command: it creates no message

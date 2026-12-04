@@ -1,6 +1,5 @@
 "use client";
 
-import type { MessageKey } from "@/lib/i18n/types";
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -41,7 +40,6 @@ import { useViewportHeight } from "@/hooks/useViewportHeight";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useAudio } from "@/hooks/useAudio";
 import { noteSessionNavigation } from "@/lib/session-view-prefetch";
-import { copyText } from "@/lib/clipboard";
 import { getFileName, normalizeFilePathSlashes } from "@/lib/file-paths";
 import { buildAtMentionText, buildAtMentionsText, buildFileLineMentionText } from "@/lib/file-fuzzy";
 import {
@@ -384,7 +382,7 @@ export function AppShell() {
   const {
     branchTree, branchActiveLeafId, branchSwitchLocked,
     systemPrompt, systemTools, systemInfoLoading,
-    sessionStats, contextUsage,
+    sessionStats,
   } = useSyncExternalStore(
     toolbarFeed?.subscribe ?? subscribeToNothing,
     () => toolbarFeed?.getState() ?? EMPTY_CHAT_TOOLBAR_STATE,
@@ -1970,7 +1968,7 @@ export function AppShell() {
           background: mobileBanner
             ? "color-mix(in srgb, #d97706 8%, var(--bg-panel))"
             : "color-mix(in srgb, #d97706 10%, transparent)",
-          border: mobileBanner ? "none" : "1px solid color-mix(in srgb, #d97706 24%, transparent)",
+          border: mobileBanner ? "none" : "1px solid color-mix(in srgb, var(--warning) 24%, transparent)",
           borderTop: mobileBanner ? "1px solid var(--glass-divider)" : undefined,
           color: "var(--warning)",
           cursor: "pointer",
@@ -2647,7 +2645,6 @@ export function AppShell() {
               chatInputRef={chatInputRef}
               onToolbarFeed={handleToolbarFeed}
               onLongLivedUiFeed={setLongLivedUiFeed}
-              onSessionStatsPanelOpen={openSessionStatsPanel}
               onOpenSettings={openSettingsSection}
               onOpenFile={handleOpenLinkedFile}
               onFilesUploaded={handleExplorerRefresh}

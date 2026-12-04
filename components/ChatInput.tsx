@@ -3130,7 +3130,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   background: "color-mix(in oklab, var(--text) 7%, transparent)",
                   border: "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
                   borderRadius: 999,
-                  color: "#ef4444",
+                  color: "var(--danger)",
                   cursor: "pointer",
                 }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.14)"; }}

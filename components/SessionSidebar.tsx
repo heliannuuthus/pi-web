@@ -1176,11 +1176,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   }, [t, addListedWorktree, reloadWorktrees]);
 
   const adoptWorktree = useCallback(({ path, branch, projectKey, projectRoot }: { path: string; branch: string | null; projectKey: string; projectRoot: string }) => {
-    setValidatedProject({ cwd: path, root: projectRoot, key: projectKey });
+    rememberProject({ cwd: path, projectKey, projectRoot });
     addListedWorktree(projectKey, { path, branch, isMain: false });
     setSelectedCwd(path);
     reloadWorktrees();
-  }, [addListedWorktree, reloadWorktrees]);
+  }, [addListedWorktree, reloadWorktrees, rememberProject]);
 
   // The files tab's remove button. A checkout with changes answers "dirty",
   // and the picker asks before retrying with force.

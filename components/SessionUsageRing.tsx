@@ -6,6 +6,7 @@ import { copyText } from "@/lib/clipboard";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { formatActiveDuration, formatCompactCount } from "@/lib/session-stats-format";
 import { focusIfLost } from "@/lib/stacked-dialog";
+import { sliceText } from "@/lib/text-cut";
 
 export interface SessionUsageContextInfo {
   percent: number | null;
@@ -119,7 +120,7 @@ function compactMiddlePath(text: string, maxChars = 36): string {
   if (text.length <= maxChars) return text;
   const keepStart = Math.max(10, Math.floor((maxChars - 1) * 0.42));
   const keepEnd = Math.max(12, maxChars - 1 - keepStart);
-  return `${text.slice(0, keepStart)}…${text.slice(text.length - keepEnd)}`;
+  return `${sliceText(text, 0, keepStart)}…${sliceText(text, text.length - keepEnd)}`;
 }
 
 interface SessionUsageRingProps {
@@ -642,7 +643,7 @@ export function SessionUsageRing({
                     {t("session.total")}: <strong style={{ color: "var(--text)", fontWeight: 600 }}>{tokens.total.toLocaleString(locale)}</strong>
                   </span>
                   {cacheHitRate && (
-                    <span style={{ color: "var(--ring-cache-read, #10b981)", fontWeight: 500 }}>
+                    <span style={{ color: "var(--ring-cache-read, var(--success))", fontWeight: 500 }}>
                       {t("session.cacheHitRate")} {cacheHitRate}
                     </span>
                   )}
