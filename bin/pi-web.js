@@ -31,6 +31,8 @@ const { createRunRecordTracker, getOpenUrl, getRunDir } = require("./run-records
 const { getPackageVersion, runCommand } = require("./pi-web-commands");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { formatReachableAddresses } = require("./network-addresses");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createSelfUpgradeController } = require("./self-upgrade");
 
 let launchOptions;
 try {
@@ -122,48 +124,82 @@ function startServer({ port, hostname, openBrowser }) {
   const nextArgs = ["start", "-p", port];
   nextArgs.push("-H", hostname);
 
-  // Always run next's JS entry with node directly — avoids .bin symlink issues
-  // and path-with-spaces problems on Windows when shell: true is used.
-  // Nothing is sent over the IPC channel: the OS closes it however this
-  // launcher ends, SIGKILL included, and the server then shuts itself down
-  // instead of running on with nobody to stop it (lib/server-process.ts).
-  const child = spawn(process.execPath, getNextNodeArgs(nextBin, nextArgs), {
-    cwd: pkgDir,
-    stdio: ["inherit", "pipe", "inherit", "ipc"],
-    env: { ...process.env, PI_WEB_HOSTNAME: hostname, PI_WEB_LAUNCHER_IPC: "1" },
-  });
-  wireChildProcessLifecycle(child);
-
-  // Port 0 lets the OS pick a port we never learn, so such a server gets no record.
-  const runRecord = createRunRecordTracker({
-    dir: getRunDir,
-    record: {
-      pid: process.pid,
-      nextPid: child.pid,
-      port: Number(port),
-      hostname,
-      url: getOpenUrl(hostname, port),
-      version: getPackageVersion(pkgDir),
-      startedAt: new Date().toISOString(),
-    },
-  });
-
-  let serverReady = false;
   const url = getOpenUrl(hostname, port);
   // Next.js repeats the `-H` value in its own "Network:" line, which a wildcard
   // bind makes unusable; name the interfaces and their addresses instead.
   const reachable = formatReachableAddresses(hostname, port);
+  const currentVersion = getPackageVersion(pkgDir);
 
-  child.stdout.on("data", (chunk) => {
-    const text = chunk.toString();
-    process.stdout.write(text);
-    if (!serverReady && text.includes("Ready")) {
-      serverReady = true;
-      if (reachable) process.stdout.write(`${reachable}\n`);
-      // The record needs no wait: status, stop and open list a record only
-      // once its URL answers. The browser waits for the first page.
-      if (port !== "0") runRecord.markReady();
-      if (openBrowser) openWhenServing({ hostname, port, url });
-    }
+  let currentChild = null;
+  let detachLifecycle = () => {};
+  let currentRunRecord = null;
+
+  const upgradeController = createSelfUpgradeController({
+    pkgDir,
+    hostname,
+    port,
+    currentVersion,
+    getChild: () => currentChild,
+    detachLifecycle: () => detachLifecycle(),
+    clearRunRecord: () => currentRunRecord?.clear(),
+    restartCurrentServer: () => spawnNextServer(false),
   });
+
+  function spawnNextServer(shouldOpenBrowser) {
+    // Always run next's JS entry with node directly — avoids .bin symlink issues
+    // and path-with-spaces problems on Windows when shell: true is used.
+    // Nothing is sent over the IPC channel except explicit upgrade control messages:
+    // the OS closes it however this launcher ends, SIGKILL included, and the server
+    // then shuts itself down instead of running on with nobody to stop it (lib/server-process.ts).
+    const child = spawn(process.execPath, getNextNodeArgs(nextBin, nextArgs), {
+      cwd: pkgDir,
+      stdio: ["inherit", "pipe", "inherit", "ipc"],
+      env: { ...process.env, PI_WEB_HOSTNAME: hostname, PI_WEB_LAUNCHER_IPC: "1" },
+    });
+    currentChild = child;
+    detachLifecycle = wireChildProcessLifecycle(child);
+
+    // Port 0 lets the OS pick a port we never learn, so such a server gets no record.
+    const runRecord = createRunRecordTracker({
+      dir: getRunDir,
+      record: {
+        pid: process.pid,
+        nextPid: child.pid,
+        port: Number(port),
+        hostname,
+        url,
+        version: currentVersion,
+        startedAt: new Date().toISOString(),
+      },
+    });
+    currentRunRecord = runRecord;
+
+    child.on("message", (message) => {
+      void upgradeController.handleMessage(message, (reply) => {
+        if (child.connected) {
+          try {
+            child.send(reply);
+          } catch {
+            // Child IPC channel closed while replying.
+          }
+        }
+      });
+    });
+
+    let serverReady = false;
+    child.stdout.on("data", (chunk) => {
+      const text = chunk.toString();
+      process.stdout.write(text);
+      if (!serverReady && text.includes("Ready")) {
+        serverReady = true;
+        if (reachable) process.stdout.write(`${reachable}\n`);
+        // The record needs no wait: status, stop and open list a record only
+        // once its URL answers. The browser waits for the first page.
+        if (port !== "0") runRecord.markReady();
+        if (shouldOpenBrowser) openWhenServing({ hostname, port, url });
+      }
+    });
+  }
+
+  spawnNextServer(openBrowser);
 }

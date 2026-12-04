@@ -208,6 +208,12 @@ function formatRunRecord(record) {
 // `dir` may be a function, so a failing home lookup is caught here too.
 function createRunRecordTracker({ dir, record, parentProcess = process, warn = console.warn }) {
   let written = false;
+  let activeRunDir = null;
+  const cleanup = () => {
+    if (!written || !activeRunDir) return;
+    written = false;
+    removeRunRecord(activeRunDir, record.pid);
+  };
   return {
     markReady() {
       if (written) return;
@@ -220,7 +226,12 @@ function createRunRecordTracker({ dir, record, parentProcess = process, warn = c
         warn(`[pi-web] could not write the run record (pi-web status/stop/open will not see this server): ${error.message}`);
         return;
       }
-      parentProcess.once("exit", () => removeRunRecord(runDir, record.pid));
+      activeRunDir = runDir;
+      parentProcess.once("exit", cleanup);
+    },
+    clear() {
+      parentProcess.removeListener("exit", cleanup);
+      cleanup();
     },
   };
 }

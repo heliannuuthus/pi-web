@@ -109,7 +109,8 @@ app/api/
   provider-usage/query/route.ts    POST provider usage quotas
   push/config/route.ts             GET VAPID public key
   push/subscribe/route.ts          POST register a push subscription
-  app-update/route.ts              GET current vs latest published pi-web version
+  app-update/route.ts              GET current vs latest published pi-web version & auto-update capability | POST trigger launcher self-upgrade
+  app-update/status/route.ts       GET live upgrade phase (answered by launcher status server while next start is down)
   web-plugins/route.ts             GET ?session=&cwd= the session's web card tools | &tool= one card's module (ADR 0008)
 ```
 

@@ -824,6 +824,26 @@ export interface AppUpdateResponse {
   latestVersion: string;
   updateAvailable: boolean;
   releaseUrl: string;
+  canAutoUpdate?: boolean;
+  autoUpdateReason?: string;
+  activeSessions?: number;
+  activeTerminals?: number;
+}
+
+export type AppUpgradePhase = "idle" | "stopping" | "installing" | "restarting" | "failed";
+
+export interface AppUpdateStatusResponse {
+  upgrading: boolean;
+  phase: AppUpgradePhase;
+  currentVersion: string;
+  targetVersion?: string;
+  error?: string;
+}
+
+export interface AppUpdateStartResponse {
+  ok: boolean;
+  currentVersion: string;
+  targetVersion: string;
 }
 
 export interface PushConfigResponse {

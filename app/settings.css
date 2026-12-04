@@ -2948,3 +2948,80 @@ select.mcp-add-input {
     animation: modal-backdrop-fade 140ms ease-out both;
   }
 }
+
+/* App self-update dialog (components/AppUpdateControl.tsx). */
+.app-update-dialog {
+  width: 420px;
+}
+
+.app-update-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.app-update-version-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.app-update-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.app-update-release-link:hover,
+.app-update-release-link:focus-visible {
+  text-decoration: underline;
+}
+
+.app-update-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.app-update-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.app-update-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  flex: none;
+  animation: app-update-spin 700ms linear infinite;
+}
+
+@keyframes app-update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-spinner {
+    animation-duration: 1800ms;
+  }
+}

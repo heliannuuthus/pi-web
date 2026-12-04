@@ -2861,10 +2861,15 @@ pre, code {
   gap: 3px;
   margin: -3px -4px;
   padding: 3px 4px;
+  border: 0;
   border-radius: 5px;
+  background: transparent;
   color: var(--accent);
+  font: inherit;
   font-weight: 600;
+  line-height: inherit;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .new-session-update:hover,
@@ -2881,6 +2886,7 @@ pre, code {
 .new-session-update svg {
   flex: none;
 }
+
 
 /* The project and worktree: a row of their own, under the brand. The
    project button's own padding is pulled out on the left, so its folder

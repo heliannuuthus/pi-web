@@ -7,9 +7,10 @@ const fs = require("fs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("path");
 
+const PACKAGE_NAME = "@heliannuuthus/pi-web";
 const NPM_LATEST_URL = "https://registry.npmjs.org/@heliannuuthus%2Fpi-web/latest";
 const FETCH_TIMEOUT_MS = 10_000;
-const MANUAL_COMMAND = "npm install -g @heliannuuthus/pi-web@latest";
+const MANUAL_COMMAND = `npm install -g ${PACKAGE_NAME}@latest`;
 
 // Port of lib/app-update.ts (bin cannot import TypeScript).
 function parseStableVersion(version) {
@@ -85,9 +86,62 @@ function getGlobalNpmRoot() {
     return null;
   }
 }
+function isWritablePath(targetPath, { accessSync = fs.accessSync, realpath = fs.realpathSync } = {}) {
+  try {
+    const resolved = realpathOrSelf(targetPath, realpath);
+    accessSync(resolved, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Custom command configured via PI_WEB_SELF_UPDATE_COMMAND (whitespace-separated argv).
+// Supports {packageName}, {version}, and {installSpec} placeholders.
+function parseCustomUpdateCommand(raw = process.env.PI_WEB_SELF_UPDATE_COMMAND) {
+  if (typeof raw !== "string") return null;
+  const argv = raw.trim().split(/\s+/).filter(Boolean);
+  return argv.length > 0 ? argv : null;
+}
+
+function formatCustomUpdateInvocation(argv, version) {
+  const values = {
+    packageName: PACKAGE_NAME,
+    version,
+    installSpec: `${PACKAGE_NAME}@${version}`,
+  };
+  const [command, ...args] = argv.map((arg) =>
+    arg.replace(/\{(packageName|version|installSpec)\}/g, (_, key) => values[key]),
+  );
+  return command ? { command, args } : null;
+}
+
+function getAutoUpdateCapability({
+  pkgDir,
+  npmRoot,
+  realpath = fs.realpathSync,
+  findNpm = findNpmInvocation,
+  isWritable = isWritablePath,
+  customCommand = parseCustomUpdateCommand(),
+} = {}) {
+  if (customCommand) {
+    return { supported: true, mode: "custom" };
+  }
+  const kind = getInstallKind({ pkgDir, npmRoot, realpath });
+  if (kind === "npx") return { supported: false, reason: "npx" };
+  if (kind !== "global") return { supported: false, reason: "not-global" };
+  if (!findNpm(["install", "-g", `${PACKAGE_NAME}@0.0.0`])) {
+    return { supported: false, reason: "no-npm" };
+  }
+  const realPkgDir = realpathOrSelf(pkgDir, realpath);
+  if (!isWritable(realPkgDir) || !isWritable(path.dirname(realPkgDir))) {
+    return { supported: false, reason: "not-writable" };
+  }
+  return { supported: true, mode: "global" };
+}
 
 function runNpmInstall(version) {
-  const invocation = findNpmInvocation(["install", "-g", `@heliannuuthus/pi-web@${version}`]);
+  const invocation = findNpmInvocation(["install", "-g", `${PACKAGE_NAME}@${version}`]);
   if (!invocation) return null;
   const result = spawnSync(invocation.command, invocation.args, { stdio: "inherit" });
   return result.status ?? 1;
@@ -145,4 +199,16 @@ async function runUpdate({
   return code;
 }
 
-module.exports = { findNpmInvocation, getInstallKind, isNewerStableVersion, runUpdate };
+module.exports = {
+  PACKAGE_NAME,
+  findNpmInvocation,
+  formatCustomUpdateInvocation,
+  getAutoUpdateCapability,
+  getGlobalNpmRoot,
+  getInstallKind,
+  isNewerStableVersion,
+  isWritablePath,
+  parseCustomUpdateCommand,
+  parseStableVersion,
+  runUpdate,
+};
